@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { getErrorName } from '../utils/errors';
 
 interface PageCanvasProps {
   pdfDocument: PDFDocumentProxy;
@@ -13,36 +14,48 @@ export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    let renderTask: RenderTask | null = null;
+    const canvas = canvasRef.current;
+
     const renderPage = async () => {
-      if (!canvasRef.current) return;
+      if (!canvas) return;
 
       try {
         const page = await pdfDocument.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: zoomLevel });
-        
-        const canvas = canvasRef.current;
-        const context = canvas.getContext('2d');
-        
-        if (!context) return;
+        if (cancelled) return;
 
-        // Set canvas dimensions
+        const viewport = page.getViewport({ scale: zoomLevel });
+        const context = canvas.getContext('2d');
+        if (!context || cancelled) return;
+
         canvas.height = viewport.height;
         canvas.width = viewport.width;
 
-        // Render PDF page
-        const renderContext = {
+        renderTask = page.render({
+          canvas,
           canvasContext: context,
-          viewport: viewport,
-          canvas: canvas,
-        };
+          viewport,
+        });
 
-        await page.render(renderContext).promise;
-      } catch (error) {
+        await renderTask.promise;
+      } catch (error: unknown) {
+        if (cancelled || getErrorName(error) === 'RenderingCancelledException') {
+          return;
+        }
         console.error(`Error rendering page ${pageNumber}:`, error);
       }
     };
 
     renderPage();
+
+    return () => {
+      cancelled = true;
+      if (renderTask) {
+        renderTask.cancel();
+        renderTask = null;
+      }
+    };
   }, [pdfDocument, pageNumber, zoomLevel]);
 
   return (
