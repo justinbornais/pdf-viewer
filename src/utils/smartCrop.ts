@@ -72,7 +72,11 @@ export function clampCropBox(box: CropBox): CropBox {
  * Detect ink bounding box on a low-resolution offscreen thumbnail of the page.
  * Returns normalized inset fractions to trim empty white margins safely.
  */
-export async function detectPageCropBox(page: PDFPageProxy): Promise<CropBox> {
+export async function detectPageCropBox(
+  page: PDFPageProxy,
+  signal?: AbortSignal
+): Promise<CropBox> {
+  if (signal?.aborted) return EMPTY_CROP_BOX;
   const viewport = page.getViewport({ scale: 0.35 });
   const width = Math.max(1, Math.floor(viewport.width));
   const height = Math.max(1, Math.floor(viewport.height));
@@ -81,19 +85,26 @@ export async function detectPageCropBox(page: PDFPageProxy): Promise<CropBox> {
   offscreen.width = width;
   offscreen.height = height;
 
+  let renderTask: ReturnType<PDFPageProxy['render']> | null = null;
+  const onAbort = () => {
+    renderTask?.cancel();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
   try {
     const ctx = offscreen.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return EMPTY_CROP_BOX;
+    if (!ctx || signal?.aborted) return EMPTY_CROP_BOX;
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
 
-    const renderTask = page.render({
+    renderTask = page.render({
       canvas: offscreen,
       canvasContext: ctx,
       viewport,
     });
     await renderTask.promise;
+    if (signal?.aborted) return EMPTY_CROP_BOX;
 
     const { data } = ctx.getImageData(0, 0, width, height);
     let minX = width;
@@ -128,6 +139,7 @@ export async function detectPageCropBox(page: PDFPageProxy): Promise<CropBox> {
   } catch {
     return EMPTY_CROP_BOX;
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     offscreen.width = 0;
     offscreen.height = 0;
   }

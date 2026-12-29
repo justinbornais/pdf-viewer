@@ -119,7 +119,13 @@ export function PageCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
   const searchStateRef = useRef({ query: searchQuery, isActivePage: isActiveSearchPage });
+  const cropBoxRef = useRef<CropBox | undefined>(cropBox);
+  const activeTaskRef = useRef<RenderTask | null>(null);
   const [links, setLinks] = useState<LinkAnnotationRect[]>([]);
+
+  useEffect(() => {
+    cropBoxRef.current = cropBox;
+  }, [cropBox]);
 
   useEffect(() => {
     searchStateRef.current = { query: searchQuery, isActivePage: isActiveSearchPage };
@@ -132,11 +138,24 @@ export function PageCanvas({
     let cancelled = false;
     let renderTask: RenderTask | null = null;
     let textLayer: TextLayer | null = null;
+    const abortController = new AbortController();
     const canvas = canvasRef.current;
     const textLayerDiv = textLayerRef.current;
 
     const renderPage = async () => {
       if (!canvas) return;
+
+      // Wait for any previous cancelled render task on this canvas to finish winding down
+      if (activeTaskRef.current) {
+        const prev = activeTaskRef.current;
+        prev.cancel();
+        try {
+          await prev.promise;
+        } catch {
+          // Ignore cancellation rejection from previous task
+        }
+        if (cancelled) return;
+      }
 
       try {
         const page = await pdfDocument.getPage(pageNumber);
@@ -145,10 +164,11 @@ export function PageCanvas({
         const baseViewport = page.getViewport({ scale: 1 });
         onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
 
-        let activeCrop = cropBox;
+        let activeCrop = cropBoxRef.current;
         if (smartCrop && onCropDetected && !activeCrop) {
-          const detected = await detectPageCropBox(page);
+          const detected = await detectPageCropBox(page, abortController.signal);
           if (cancelled) return;
+          cropBoxRef.current = detected;
           onCropDetected(pageNumber, detected);
           activeCrop = detected;
         }
@@ -188,8 +208,12 @@ export function PageCanvas({
             viewport,
             transform,
           });
+          activeTaskRef.current = renderTask;
 
           await renderTask.promise;
+          if (activeTaskRef.current === renderTask) {
+            activeTaskRef.current = null;
+          }
           if (cancelled) return;
 
           canvas.width = backingWidth;
@@ -198,6 +222,9 @@ export function PageCanvas({
           canvas.style.height = `${displayHeight}px`;
           visibleCtx.drawImage(offscreen, 0, 0);
         } finally {
+          if (activeTaskRef.current === renderTask) {
+            activeTaskRef.current = null;
+          }
           offscreen.width = 0;
           offscreen.height = 0;
         }
@@ -302,6 +329,7 @@ export function PageCanvas({
 
     return () => {
       cancelled = true;
+      abortController.abort();
       if (renderTask) {
         renderTask.cancel();
         renderTask = null;
@@ -311,7 +339,7 @@ export function PageCanvas({
         textLayer = null;
       }
     };
-  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions, smartCrop, onCropDetected, cropBox]);
+  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions, smartCrop, onCropDetected]);
 
   // Explicitly release GPU/CPU bitmap backing memory when unmounted
   useEffect(() => {

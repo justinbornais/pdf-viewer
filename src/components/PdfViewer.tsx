@@ -148,8 +148,11 @@ export function PdfViewer({
     [pdfDocument.numPages]
   );
 
-  // Virtualize pages: mount only the visible spread plus a small buffer window
-  // (capped to a bounded count) so offscreen canvases release GPU/CPU memory.
+  // Track actually intersecting pages so no visible page on screen can ever remain unmounted
+  const [intersectingPages, setIntersectingPages] = useState<number[]>([]);
+
+  // Virtualize pages: always mount every currently-intersecting page plus a small buffer
+  // around currentPage, while evicting far-offscreen canvases to keep memory low.
   const mountedPages = useMemo(() => {
     const range = getVisiblePageRange(
       currentPage,
@@ -157,13 +160,17 @@ export function PdfViewer({
       RENDER_BUFFER_PAGES,
       pdfDocument.numPages
     );
-    const maxMounted = Math.max(7, pagesPerView + RENDER_BUFFER_PAGES * 2 + 2);
     const set = new Set<number>();
-    for (let p = range.start; p <= range.end && set.size < maxMounted; p++) {
+    for (const p of intersectingPages) {
+      if (p >= 1 && p <= pdfDocument.numPages) {
+        set.add(p);
+      }
+    }
+    for (let p = range.start; p <= range.end; p++) {
       set.add(p);
     }
     return set;
-  }, [currentPage, pagesPerView, pdfDocument.numPages]);
+  }, [currentPage, pagesPerView, pdfDocument.numPages, intersectingPages]);
 
   // Set up intersection observer scoped to the scroll container with zoom-safe thresholds
   useEffect(() => {
@@ -188,6 +195,18 @@ export function PdfViewer({
             visiblePages.delete(pageNum);
           }
         }
+
+        // Always keep mountedPages synced with actually intersecting pages
+        const nextIntersecting = Array.from(visiblePages.keys()).sort((a, b) => a - b);
+        setIntersectingPages((prev) => {
+          if (
+            prev.length === nextIntersecting.length &&
+            prev.every((val, idx) => val === nextIntersecting[idx])
+          ) {
+            return prev;
+          }
+          return nextIntersecting;
+        });
 
         // Do not let async observer callbacks override an intentional programmatic page turn
         if (performance.now() < ignoreObserverUntilRef.current) return;
