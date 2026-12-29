@@ -10,6 +10,7 @@ interface ToolbarProps {
   onFitToWidth: () => void;
   onJumpToPage: (page: number) => void;
   onScrollModeChange: (mode: 'horizontal' | 'vertical') => void;
+  onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
 }
@@ -24,6 +25,7 @@ export function Toolbar({
   onFitToWidth,
   onJumpToPage,
   onScrollModeChange,
+  onToggleSearch,
   onDownload,
   onClose,
 }: ToolbarProps) {
@@ -130,6 +132,17 @@ export function Toolbar({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12M8 12h12m-12 5h12M3 7h.01M3 12h.01M3 17h.01" />
           </svg>
         )}
+      </button>
+
+      <button
+        onClick={onToggleSearch}
+        aria-label="Search PDF"
+        className="p-2 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
+        title="Search (Ctrl+F)"
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+        </svg>
       </button>
 
       <button

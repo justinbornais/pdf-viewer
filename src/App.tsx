@@ -4,6 +4,7 @@ import './config/pdfjs'; // Initialize PDF.js
 import { PdfLoader } from './components/PdfLoader';
 import { PdfViewer, type JumpRequest } from './components/PdfViewer';
 import { Toolbar } from './components/Toolbar';
+import { SearchBar } from './components/SearchBar';
 import { calculatePagesPerView } from './utils/layout';
 import { loadPdfFromUrl, loadPdfFromFile } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
@@ -25,6 +26,12 @@ function App() {
   const [pageAspectRatio, setPageAspectRatio] = useState(0.707); // Default A4 ratio
   const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMatches, setSearchMatches] = useState<number[]>([]);
+  const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
+  const [isSearching, setIsSearching] = useState(false);
+  const textCacheRef = useRef<Map<number, string>>(new Map());
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
   const jumpIdRef = useRef(0);
 
@@ -50,6 +57,9 @@ function App() {
     setPdfFilename(filename);
     setCurrentPage(1);
     setError(null);
+    textCacheRef.current.clear();
+    setSearchMatches([]);
+    setCurrentMatchIndex(0);
 
     // Get first page to calculate aspect ratio and initial zoom
     const page = await pdf.getPage(1);
@@ -153,12 +163,112 @@ function App() {
     setPdfFilename('document.pdf');
     setCurrentPage(1);
     setError(null);
+    setIsSearchOpen(false);
+    setSearchQuery('');
+    setSearchMatches([]);
+    setCurrentMatchIndex(0);
+    textCacheRef.current.clear();
   }, []);
 
   // Jump to a specific page
   const handleJumpToPage = useCallback((page: number) => {
     jumpIdRef.current += 1;
     setJumpRequest({ page, id: jumpIdRef.current });
+  }, []);
+
+  // Toggle search bar with Ctrl+F / Cmd+F while a PDF is open
+  useEffect(() => {
+    if (!pdfDocument) return;
+
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        setIsSearchOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [pdfDocument]);
+
+  // Lazily extract & cache per-page text and compute search matches
+  useEffect(() => {
+    if (!pdfDocument || !isSearchOpen) return;
+    const trimmed = searchQuery.trim().toLowerCase();
+    if (!trimmed) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      setIsSearching(true);
+      const runSearch = async () => {
+        const matches: number[] = [];
+        for (let pageNum = 1; pageNum <= pdfDocument.numPages; pageNum++) {
+          if (cancelled) return;
+          let text = textCacheRef.current.get(pageNum);
+          if (text === undefined) {
+            try {
+              const page = await pdfDocument.getPage(pageNum);
+              const content = await page.getTextContent();
+              text = content.items
+                .map((item) => ('str' in item ? item.str : ''))
+                .join(' ');
+              textCacheRef.current.set(pageNum, text);
+            } catch {
+              text = '';
+            }
+          }
+          if (text.toLowerCase().includes(trimmed)) {
+            matches.push(pageNum);
+          }
+        }
+        if (cancelled) return;
+        setSearchMatches(matches);
+        setCurrentMatchIndex(0);
+        setIsSearching(false);
+        if (matches.length > 0) {
+          handleJumpToPage(matches[0]);
+        }
+      };
+      void runSearch();
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [pdfDocument, isSearchOpen, searchQuery, handleJumpToPage]);
+
+  const handleSearchQueryChange = useCallback((nextQuery: string) => {
+    setSearchQuery(nextQuery);
+    if (!nextQuery.trim()) {
+      setSearchMatches([]);
+      setCurrentMatchIndex(0);
+      setIsSearching(false);
+    }
+  }, []);
+
+  const handleSearchNext = useCallback(() => {
+    if (searchMatches.length === 0) return;
+    const nextIdx = (currentMatchIndex + 1) % searchMatches.length;
+    setCurrentMatchIndex(nextIdx);
+    handleJumpToPage(searchMatches[nextIdx]);
+  }, [searchMatches, currentMatchIndex, handleJumpToPage]);
+
+  const handleSearchPrev = useCallback(() => {
+    if (searchMatches.length === 0) return;
+    const prevIdx = (currentMatchIndex - 1 + searchMatches.length) % searchMatches.length;
+    setCurrentMatchIndex(prevIdx);
+    handleJumpToPage(searchMatches[prevIdx]);
+  }, [searchMatches, currentMatchIndex, handleJumpToPage]);
+
+  const handleCloseSearch = useCallback(() => {
+    setIsSearchOpen(false);
+    setSearchQuery('');
+    setSearchMatches([]);
+    setCurrentMatchIndex(0);
+    setIsSearching(false);
   }, []);
 
   // Fit current page to viewport width
@@ -276,7 +386,24 @@ function App() {
             onPageChange={setCurrentPage}
             onZoomChange={setZoomLevel}
             jumpRequest={jumpRequest}
+            searchQuery={isSearchOpen ? searchQuery : ''}
+            activeSearchPage={
+              isSearchOpen && searchMatches.length > 0
+                ? searchMatches[currentMatchIndex] ?? null
+                : null
+            }
             viewportDimensions={viewportDimensions}
+          />
+          <SearchBar
+            isOpen={isSearchOpen}
+            query={searchQuery}
+            isSearching={isSearching}
+            currentMatchIndex={currentMatchIndex}
+            totalMatches={searchMatches.length}
+            onQueryChange={handleSearchQueryChange}
+            onNext={handleSearchNext}
+            onPrev={handleSearchPrev}
+            onClose={handleCloseSearch}
           />
           <Toolbar
             zoomLevel={zoomLevel}
@@ -288,6 +415,7 @@ function App() {
             onFitToWidth={handleFitToWidth}
             onJumpToPage={handleJumpToPage}
             onScrollModeChange={setScrollMode}
+            onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}
           />

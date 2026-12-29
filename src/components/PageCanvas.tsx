@@ -23,8 +23,58 @@ interface PageCanvasProps {
   displayScale?: number;
   width: number;
   height: number;
+  searchQuery?: string;
+  isActiveSearchPage?: boolean;
   onPageDimensions?: (pageNumber: number, width: number, height: number) => void;
   onNavigateToPage?: (pageNumber: number) => void;
+}
+
+function applySearchHighlights(
+  container: HTMLDivElement,
+  query: string,
+  isActivePage: boolean
+) {
+  // Restore any previous marks back to plain text first
+  const existingMarks = container.querySelectorAll('mark.pdf-search-highlight');
+  existingMarks.forEach((mark) => {
+    const parent = mark.parentNode;
+    if (parent) {
+      parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+      parent.normalize();
+    }
+  });
+
+  const trimmed = query.trim();
+  if (!trimmed) return;
+  const lowerQuery = trimmed.toLowerCase();
+
+  const spans = container.querySelectorAll('span');
+  spans.forEach((span) => {
+    const text = span.textContent || '';
+    const lowerText = text.toLowerCase();
+    if (!lowerText.includes(lowerQuery)) return;
+
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    let index = lowerText.indexOf(lowerQuery, cursor);
+    while (index !== -1) {
+      if (index > cursor) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor, index)));
+      }
+      const mark = document.createElement('mark');
+      mark.className = isActivePage
+        ? 'pdf-search-highlight pdf-search-highlight-active'
+        : 'pdf-search-highlight';
+      mark.textContent = text.slice(index, index + trimmed.length);
+      fragment.appendChild(mark);
+      cursor = index + trimmed.length;
+      index = lowerText.indexOf(lowerQuery, cursor);
+    }
+    if (cursor < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+    span.replaceChildren(fragment);
+  });
 }
 
 function isSafeHref(url: string): boolean {
@@ -43,12 +93,22 @@ export function PageCanvas({
   displayScale = 1,
   width,
   height,
+  searchQuery = '',
+  isActiveSearchPage = false,
   onPageDimensions,
   onNavigateToPage,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
+  const searchStateRef = useRef({ query: searchQuery, isActivePage: isActiveSearchPage });
   const [links, setLinks] = useState<LinkAnnotationRect[]>([]);
+
+  useEffect(() => {
+    searchStateRef.current = { query: searchQuery, isActivePage: isActiveSearchPage };
+    if (textLayerRef.current) {
+      applySearchHighlights(textLayerRef.current, searchQuery, isActiveSearchPage);
+    }
+  }, [searchQuery, isActiveSearchPage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +171,11 @@ export function PageCanvas({
           });
           await textLayer.render();
           if (cancelled) return;
+          applySearchHighlights(
+            textLayerDiv,
+            searchStateRef.current.query,
+            searchStateRef.current.isActivePage
+          );
         }
 
         // Lazily extract clickable link annotations for this visible page

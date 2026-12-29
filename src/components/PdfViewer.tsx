@@ -24,6 +24,8 @@ interface PdfViewerProps {
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
   jumpRequest?: JumpRequest | null;
+  searchQuery?: string;
+  activeSearchPage?: number | null;
   viewportDimensions: { width: number; height: number };
 }
 
@@ -36,6 +38,8 @@ export function PdfViewer({
   onPageChange,
   onZoomChange,
   jumpRequest,
+  searchQuery = '',
+  activeSearchPage = null,
   viewportDimensions: _viewportDimensions,
 }: PdfViewerProps) {
   void _viewportDimensions;
@@ -284,6 +288,8 @@ export function PdfViewer({
                 displayScale={displayScale}
                 width={renderWidth}
                 height={renderHeight}
+                searchQuery={searchQuery}
+                isActiveSearchPage={activeSearchPage === pageNum}
                 onPageDimensions={registerPageSize}
                 onNavigateToPage={scrollToPage}
               />
