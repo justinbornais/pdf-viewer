@@ -1,6 +1,7 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
+import { usePageDimensions } from '../hooks/usePageDimensions';
 
 interface PdfViewerProps {
   pdfDocument: PDFDocumentProxy;
@@ -22,26 +23,8 @@ export function PdfViewer({
   viewportDimensions: _viewportDimensions,
 }: PdfViewerProps) {
   void _viewportDimensions;
-  const [pageWidth, setPageWidth] = useState(0);
-  const [pageHeight, setPageHeight] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  // Calculate proportional page dimensions from zoom level
-  useEffect(() => {
-    let cancelled = false;
-    const calculateDimensions = async () => {
-      const page = await pdfDocument.getPage(1);
-      if (cancelled) return;
-      const viewport = page.getViewport({ scale: zoomLevel });
-      setPageWidth(viewport.width);
-      setPageHeight(viewport.height);
-    };
-
-    void calculateDimensions();
-    return () => {
-      cancelled = true;
-    };
-  }, [pdfDocument, zoomLevel]);
+  const { getPageSize, registerPageSize } = usePageDimensions(pdfDocument);
 
   // Generate array of all page numbers to render
   const pagesToRender = [];
@@ -132,21 +115,32 @@ export function PdfViewer({
         ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-hidden items-stretch'}
       `}
     >
-      {pagesToRender.map((pageNum) => (
-        <div
-          key={pageNum}
-          data-page-number={pageNum}
-          className="flex-shrink-0 flex items-center justify-center"
-        >
-          <PageCanvas
-            pdfDocument={pdfDocument}
-            pageNumber={pageNum}
-            zoomLevel={zoomLevel}
-            width={pageWidth}
-            height={pageHeight}
-          />
-        </div>
-      ))}
+      {pagesToRender.map((pageNum) => {
+        const baseSize = getPageSize(pageNum);
+        const scaledWidth = baseSize.width * zoomLevel;
+        const scaledHeight = baseSize.height * zoomLevel;
+
+        return (
+          <div
+            key={pageNum}
+            data-page-number={pageNum}
+            className="flex-shrink-0 flex items-center justify-center"
+            style={{
+              width: `${Math.floor(scaledWidth)}px`,
+              height: `${Math.floor(scaledHeight)}px`,
+            }}
+          >
+            <PageCanvas
+              pdfDocument={pdfDocument}
+              pageNumber={pageNum}
+              zoomLevel={zoomLevel}
+              width={scaledWidth}
+              height={scaledHeight}
+              onPageDimensions={registerPageSize}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

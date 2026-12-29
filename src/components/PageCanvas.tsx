@@ -11,9 +11,17 @@ interface PageCanvasProps {
   zoomLevel: number;
   width: number;
   height: number;
+  onPageDimensions?: (pageNumber: number, width: number, height: number) => void;
 }
 
-export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }: PageCanvasProps) {
+export function PageCanvas({
+  pdfDocument,
+  pageNumber,
+  zoomLevel,
+  width,
+  height,
+  onPageDimensions,
+}: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -27,6 +35,9 @@ export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }
       try {
         const page = await pdfDocument.getPage(pageNumber);
         if (cancelled) return;
+
+        const baseViewport = page.getViewport({ scale: 1 });
+        onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
 
         const viewport = page.getViewport({ scale: zoomLevel });
         const context = canvas.getContext('2d');
@@ -73,7 +84,7 @@ export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }
         renderTask = null;
       }
     };
-  }, [pdfDocument, pageNumber, zoomLevel]);
+  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions]);
 
   // Explicitly release GPU/CPU bitmap backing memory when unmounted
   useEffect(() => {
