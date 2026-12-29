@@ -19,36 +19,29 @@ export function PdfViewer({
   zoomLevel,
   scrollMode,
   onPageChange,
-  viewportDimensions,
+  viewportDimensions: _viewportDimensions,
 }: PdfViewerProps) {
+  void _viewportDimensions;
   const [pageWidth, setPageWidth] = useState(0);
   const [pageHeight, setPageHeight] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Calculate page dimensions based on scroll mode
+  // Calculate proportional page dimensions from zoom level
   useEffect(() => {
+    let cancelled = false;
     const calculateDimensions = async () => {
       const page = await pdfDocument.getPage(1);
-      const viewport = page.getViewport({ scale: 1 });
-      const aspectRatio = viewport.width / viewport.height;
-      
-      if (scrollMode === 'horizontal') {
-        // Horizontal scroll: height is 100vh, width scales to maintain aspect ratio
-        const maxHeight = viewportDimensions.height - 20; // 10px margin top/bottom
-        const width = maxHeight * aspectRatio * zoomLevel;
-        setPageHeight(maxHeight);
-        setPageWidth(width);
-      } else {
-        // Vertical scroll: width is 100vw, height scales to maintain aspect ratio
-        const maxWidth = viewportDimensions.width - 20; // 10px margin left/right
-        const height = maxWidth / aspectRatio * zoomLevel;
-        setPageWidth(maxWidth);
-        setPageHeight(height);
-      }
+      if (cancelled) return;
+      const viewport = page.getViewport({ scale: zoomLevel });
+      setPageWidth(viewport.width);
+      setPageHeight(viewport.height);
     };
 
-    calculateDimensions();
-  }, [pdfDocument, scrollMode, viewportDimensions, zoomLevel]);
+    void calculateDimensions();
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDocument, zoomLevel]);
 
   // Generate array of all page numbers to render
   const pagesToRender = [];

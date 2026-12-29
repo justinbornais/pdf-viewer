@@ -2,6 +2,9 @@ import { useEffect, useRef } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { getErrorName } from '../utils/errors';
 
+const MAX_DPR = 2;
+const MAX_CANVAS_PIXELS = 16_000_000;
+
 interface PageCanvasProps {
   pdfDocument: PDFDocumentProxy;
   pageNumber: number;
@@ -29,13 +32,27 @@ export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }
         const context = canvas.getContext('2d');
         if (!context || cancelled) return;
 
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+        const pixelArea = Math.max(1, viewport.width * viewport.height);
+        const maxScaleForBudget = Math.sqrt(MAX_CANVAS_PIXELS / pixelArea);
+        const outputScale = Math.max(0.5, Math.min(dpr, maxScaleForBudget));
+
+        const displayWidth = Math.max(1, Math.floor(viewport.width));
+        const displayHeight = Math.max(1, Math.floor(viewport.height));
+
+        canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
+        canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
+        canvas.style.width = `${displayWidth}px`;
+        canvas.style.height = `${displayHeight}px`;
+
+        const transform =
+          outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
 
         renderTask = page.render({
           canvas,
           canvasContext: context,
           viewport,
+          transform,
         });
 
         await renderTask.promise;
@@ -58,11 +75,25 @@ export function PageCanvas({ pdfDocument, pageNumber, zoomLevel, width, height }
     };
   }, [pdfDocument, pageNumber, zoomLevel]);
 
+  // Explicitly release GPU/CPU bitmap backing memory when unmounted
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    return () => {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, []);
+
   return (
     <canvas
       ref={canvasRef}
-      className="shadow-lg mx-auto"
-      style={{ maxWidth: `${width}px`, maxHeight: `${height}px` }}
+      className="shadow-lg block bg-white"
+      style={{
+        width: width > 0 ? `${Math.floor(width)}px` : undefined,
+        height: height > 0 ? `${Math.floor(height)}px` : undefined,
+      }}
       role="img"
       aria-label={`PDF page ${pageNumber}`}
     />
