@@ -8,7 +8,7 @@ import type { LightingMode } from '../types';
 
 const RENDER_BUFFER_PAGES = 2;
 const ZOOM_DEBOUNCE_MS = 150;
-const MIN_ZOOM = 0.5;
+const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 3;
 
 export interface JumpRequest {

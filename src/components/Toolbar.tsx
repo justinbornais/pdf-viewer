@@ -17,6 +17,7 @@ const LIGHTING_SWATCH: Record<LightingMode, string> = {
 
 interface ToolbarProps {
   zoomLevel: number;
+  fitMode: 'page' | 'width' | 'custom';
   scrollMode: 'horizontal' | 'vertical';
   currentPage: number;
   totalPages: number;
@@ -46,6 +47,7 @@ interface ToolbarProps {
 
 export function Toolbar({
   zoomLevel,
+  fitMode,
   scrollMode,
   currentPage,
   totalPages,
@@ -102,7 +104,7 @@ export function Toolbar({
     };
   }, [optionsOpen]);
   const handleZoomIn = () => onZoomChange(Math.min(3, zoomLevel + 0.2));
-  const handleZoomOut = () => onZoomChange(Math.max(0.5, zoomLevel - 0.2));
+  const handleZoomOut = () => onZoomChange(Math.max(0.1, zoomLevel - 0.2));
   const toggleScrollMode = () =>
     onScrollModeChange(scrollMode === 'horizontal' ? 'vertical' : 'horizontal');
 
@@ -164,7 +166,10 @@ export function Toolbar({
       <button
         onClick={onFitToWidth}
         aria-label="Fit to width"
-        className="px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg text-gray-200 cursor-pointer"
+        aria-pressed={fitMode === 'width'}
+        className={`px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg cursor-pointer ${
+          fitMode === 'width' ? 'bg-blue-500/20 text-blue-300' : 'text-gray-200'
+        }`}
         title="Fit to Width"
       >
         Width
@@ -173,8 +178,11 @@ export function Toolbar({
       <button
         onClick={onFitToPage}
         aria-label="Fit to page"
-        className="px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg text-gray-200 cursor-pointer"
-        title="Fit to Page"
+        aria-pressed={fitMode === 'page'}
+        className={`px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg cursor-pointer ${
+          fitMode === 'page' ? 'bg-blue-500/20 text-blue-300' : 'text-gray-200'
+        }`}
+        title="Fit to Page (100% of whole page)"
       >
         Page
       </button>

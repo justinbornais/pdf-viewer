@@ -14,6 +14,28 @@ import { useWakeLock } from './hooks/useWakeLock';
 import type { LightingMode } from './types';
 
 const LIGHTING_ORDER: LightingMode[] = ['paper', 'off-white', 'warm', 'dark'];
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 3;
+const CONTAINER_PADDING = 20; // Matches p-2.5 (10px * 2) in PdfViewer
+
+function computeFitToPageZoom(
+  pageWidth: number,
+  pageHeight: number,
+  viewportWidth: number,
+  viewportHeight: number
+): number {
+  const availableWidth = Math.max(100, viewportWidth - CONTAINER_PADDING);
+  const availableHeight = Math.max(100, viewportHeight - CONTAINER_PADDING);
+  return Math.max(
+    MIN_ZOOM,
+    Math.min(MAX_ZOOM, availableWidth / pageWidth, availableHeight / pageHeight)
+  );
+}
+
+function computeFitToWidthZoom(pageWidth: number, viewportWidth: number): number {
+  const availableWidth = Math.max(100, viewportWidth - CONTAINER_PADDING);
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, availableWidth / pageWidth));
+}
 
 function App() {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
@@ -81,9 +103,13 @@ function App() {
     const aspectRatio = viewport.width / viewport.height;
     setPageAspectRatio(aspectRatio);
 
-    // Calculate initial zoom to fit maximum viewport height
-    const maxHeight = window.innerHeight - 20;
-    const initialZoom = Math.max(0.5, Math.min(3, maxHeight / viewport.height));
+    // Calculate initial zoom to fit 100% of the page within the viewport (portrait or landscape)
+    const initialZoom = computeFitToPageZoom(
+      viewport.width,
+      viewport.height,
+      window.innerWidth,
+      window.innerHeight
+    );
     setZoomLevel(initialZoom);
     setFitMode('page');
 
@@ -370,14 +396,14 @@ function App() {
         const page = await pdfDocument.getPage(currentPage);
         if (cancelled) return;
         const viewport = page.getViewport({ scale: 1 });
-        const availableWidth = Math.max(200, viewportDimensions.width - 32);
-        const availableHeight = Math.max(200, viewportDimensions.height - 32);
         const nextZoom =
           fitMode === 'width'
-            ? Math.max(0.5, Math.min(3, availableWidth / viewport.width))
-            : Math.max(
-                0.5,
-                Math.min(3, availableWidth / viewport.width, availableHeight / viewport.height)
+            ? computeFitToWidthZoom(viewport.width, viewportDimensions.width)
+            : computeFitToPageZoom(
+                viewport.width,
+                viewport.height,
+                viewportDimensions.width,
+                viewportDimensions.height
               );
         setZoomLevel(nextZoom);
       } catch {
@@ -398,28 +424,27 @@ function App() {
     try {
       const page = await pdfDocument.getPage(currentPage);
       const viewport = page.getViewport({ scale: 1 });
-      const availableWidth = Math.max(200, viewportDimensions.width - 32);
-      const nextZoom = Math.max(0.5, Math.min(3, availableWidth / viewport.width));
-      setZoomLevel(nextZoom);
+      setZoomLevel(computeFitToWidthZoom(viewport.width, viewportDimensions.width));
     } catch {
       // Ignore transient page lookup errors
     }
   }, [pdfDocument, currentPage, viewportDimensions.width]);
 
-  // Fit current page within the viewport
+  // Fit 100% of the current page within the viewport (portrait or landscape)
   const handleFitToPage = useCallback(async () => {
     if (!pdfDocument) return;
     setFitMode('page');
     try {
       const page = await pdfDocument.getPage(currentPage);
       const viewport = page.getViewport({ scale: 1 });
-      const availableWidth = Math.max(200, viewportDimensions.width - 32);
-      const availableHeight = Math.max(200, viewportDimensions.height - 32);
-      const nextZoom = Math.max(
-        0.5,
-        Math.min(3, availableWidth / viewport.width, availableHeight / viewport.height)
+      setZoomLevel(
+        computeFitToPageZoom(
+          viewport.width,
+          viewport.height,
+          viewportDimensions.width,
+          viewportDimensions.height
+        )
       );
-      setZoomLevel(nextZoom);
     } catch {
       // Ignore transient page lookup errors
     }
@@ -533,6 +558,7 @@ function App() {
           />
           <Toolbar
             zoomLevel={zoomLevel}
+            fitMode={fitMode}
             scrollMode={scrollMode}
             currentPage={currentPage}
             totalPages={pdfDocument.numPages}
