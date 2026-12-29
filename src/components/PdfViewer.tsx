@@ -53,6 +53,8 @@ export function PdfViewer({
 }: PdfViewerProps) {
   void _viewportDimensions;
   const containerRef = useRef<HTMLDivElement>(null);
+  const currentPageRef = useRef(currentPage);
+  const ignoreObserverUntilRef = useRef(0);
   const {
     getPageSize,
     registerPageSize,
@@ -60,6 +62,10 @@ export function PdfViewer({
     getCropBox,
     registerCropBox,
   } = usePageDimensions(pdfDocument);
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
   useIdlePrefetch(pdfDocument, currentPage, ensurePageSize);
   const [debouncedZoom, setDebouncedZoom] = useState<{ doc: PDFDocumentProxy; zoom: number }>(() => ({
     doc: pdfDocument,
@@ -164,7 +170,7 @@ export function PdfViewer({
     const container = containerRef.current;
     if (!container) return;
 
-    const visibleRatios = new Map<number, number>();
+    const visiblePages = new Map<number, { ratio: number; area: number }>();
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -173,22 +179,42 @@ export function PdfViewer({
           if (!pageNum) continue;
 
           if (entry.isIntersecting) {
-            // Use visible pixel area relative to container so zoomed pages larger than
-            // the viewport still track accurately.
             const rect = entry.intersectionRect;
-            visibleRatios.set(pageNum, rect.width * rect.height);
+            visiblePages.set(pageNum, {
+              ratio: entry.intersectionRatio,
+              area: rect.width * rect.height,
+            });
           } else {
-            visibleRatios.delete(pageNum);
+            visiblePages.delete(pageNum);
           }
         }
 
-        if (visibleRatios.size === 0) return;
+        // Do not let async observer callbacks override an intentional programmatic page turn
+        if (performance.now() < ignoreObserverUntilRef.current) return;
+        if (visiblePages.size === 0) return;
 
+        // Prefer the earliest (leftmost/topmost) fully visible page so side-by-side spreads
+        // never bounce to the right-hand page due to subpixel rounding.
+        let bestFullPage: number | null = null;
+        for (const [pageNum, metrics] of visiblePages.entries()) {
+          if (metrics.ratio >= 0.95) {
+            if (bestFullPage === null || pageNum < bestFullPage) {
+              bestFullPage = pageNum;
+            }
+          }
+        }
+
+        if (bestFullPage !== null) {
+          onPageChange(bestFullPage);
+          return;
+        }
+
+        // When zoomed larger than the viewport (no page >= 95% visible), pick largest visible area
         let bestPage = 1;
         let bestArea = -1;
-        for (const [pageNum, area] of visibleRatios.entries()) {
-          if (area > bestArea || (area === bestArea && pageNum < bestPage)) {
-            bestArea = area;
+        for (const [pageNum, metrics] of visiblePages.entries()) {
+          if (metrics.area > bestArea || (metrics.area === bestArea && pageNum < bestPage)) {
+            bestArea = metrics.area;
             bestPage = pageNum;
           }
         }
@@ -197,7 +223,7 @@ export function PdfViewer({
       },
       {
         root: container,
-        threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
+        threshold: [0, 0.1, 0.25, 0.5, 0.75, 0.95, 1],
       }
     );
 
@@ -216,15 +242,30 @@ export function PdfViewer({
         `[data-page-number="${clamped}"]`
       );
       if (targetElement) {
-        targetElement.scrollIntoView({
-          block: 'start',
-          inline: 'start',
-          behavior: 'instant',
-        });
+        // Guard against IntersectionObserver overwriting currentPage immediately after
+        // programmatic navigation (e.g. near the end of the PDF or with container padding).
+        ignoreObserverUntilRef.current = performance.now() + 250;
+        currentPageRef.current = clamped;
+
+        const containerStyle = window.getComputedStyle(container);
+        const padLeft = parseFloat(containerStyle.paddingLeft) || 0;
+        const padTop = parseFloat(containerStyle.paddingTop) || 0;
+
+        if (scrollMode === 'horizontal') {
+          container.scrollTo({
+            left: Math.max(0, targetElement.offsetLeft - padLeft),
+            behavior: 'instant',
+          });
+        } else {
+          container.scrollTo({
+            top: Math.max(0, targetElement.offsetTop - padTop),
+            behavior: 'instant',
+          });
+        }
         onPageChange(clamped);
       }
     },
-    [pdfDocument.numPages, onPageChange]
+    [pdfDocument.numPages, onPageChange, scrollMode]
   );
 
   // Execute imperative jump requests triggered by toolbar or search
@@ -255,16 +296,17 @@ export function PdfViewer({
       }
 
       let targetPage: number | null = null;
+      const activePage = currentPageRef.current;
       const spreadStep = rollingTurn ? 1 : Math.max(1, pagesPerView);
 
       if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-        targetPage = Math.max(currentPage - 1, 1);
+        targetPage = Math.max(activePage - 1, 1);
       } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-        targetPage = Math.min(currentPage + 1, pdfDocument.numPages);
+        targetPage = Math.min(activePage + 1, pdfDocument.numPages);
       } else if (event.key === 'PageUp') {
-        targetPage = Math.max(currentPage - spreadStep, 1);
+        targetPage = Math.max(activePage - spreadStep, 1);
       } else if (event.key === 'PageDown') {
-        targetPage = Math.min(currentPage + spreadStep, pdfDocument.numPages);
+        targetPage = Math.min(activePage + spreadStep, pdfDocument.numPages);
       } else if (event.key === 'Home') {
         targetPage = 1;
       } else if (event.key === 'End') {
@@ -279,7 +321,7 @@ export function PdfViewer({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentPage, pagesPerView, rollingTurn, pdfDocument.numPages, scrollToPage]);
+  }, [pagesPerView, rollingTurn, pdfDocument.numPages, scrollToPage]);
 
   return (
     <div
