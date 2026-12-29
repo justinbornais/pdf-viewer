@@ -138,8 +138,8 @@ export function PageCanvas({
         onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
 
         const viewport = page.getViewport({ scale: zoomLevel });
-        const context = canvas.getContext('2d');
-        if (!context || cancelled) return;
+        const visibleCtx = canvas.getContext('2d');
+        if (!visibleCtx || cancelled) return;
 
         const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
         const pixelArea = Math.max(1, viewport.width * viewport.height);
@@ -148,24 +148,39 @@ export function PageCanvas({
 
         const displayWidth = Math.max(1, Math.floor(viewport.width));
         const displayHeight = Math.max(1, Math.floor(viewport.height));
-
-        canvas.width = Math.max(1, Math.floor(viewport.width * outputScale));
-        canvas.height = Math.max(1, Math.floor(viewport.height * outputScale));
-        canvas.style.width = `${displayWidth}px`;
-        canvas.style.height = `${displayHeight}px`;
+        const backingWidth = Math.max(1, Math.floor(viewport.width * outputScale));
+        const backingHeight = Math.max(1, Math.floor(viewport.height * outputScale));
 
         const transform =
           outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
 
-        renderTask = page.render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform,
-        });
+        // Render to an offscreen buffer first and blit atomically so zooming/page turns never flash white
+        const offscreen = document.createElement('canvas');
+        offscreen.width = backingWidth;
+        offscreen.height = backingHeight;
+        try {
+          const offscreenCtx = offscreen.getContext('2d');
+          if (!offscreenCtx || cancelled) return;
 
-        await renderTask.promise;
-        if (cancelled) return;
+          renderTask = page.render({
+            canvas: offscreen,
+            canvasContext: offscreenCtx,
+            viewport,
+            transform,
+          });
+
+          await renderTask.promise;
+          if (cancelled) return;
+
+          canvas.width = backingWidth;
+          canvas.height = backingHeight;
+          canvas.style.width = `${displayWidth}px`;
+          canvas.style.height = `${displayHeight}px`;
+          visibleCtx.drawImage(offscreen, 0, 0);
+        } finally {
+          offscreen.width = 0;
+          offscreen.height = 0;
+        }
 
         // Lazily render selectable text layer after the canvas paints (skip empty scanned pages)
         if (textLayerDiv) {
