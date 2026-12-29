@@ -11,6 +11,9 @@ import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
 import { useResizeObserver } from './hooks/useResizeObserver';
 import { useWakeLock } from './hooks/useWakeLock';
+import type { LightingMode } from './types';
+
+const LIGHTING_ORDER: LightingMode[] = ['paper', 'off-white', 'warm', 'dark'];
 
 function App() {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
@@ -37,6 +40,7 @@ function App() {
   const [isToolbarPinned, setIsToolbarPinned] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLockEnabled, setWakeLockEnabled] = useState(false);
+  const [lightingMode, setLightingMode] = useState<LightingMode>('paper');
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
@@ -182,6 +186,13 @@ function App() {
   const handleJumpToPage = useCallback((page: number) => {
     jumpIdRef.current += 1;
     setJumpRequest({ page, id: jumpIdRef.current });
+  }, []);
+
+  const handleCycleLightingMode = useCallback(() => {
+    setLightingMode((prev) => {
+      const idx = LIGHTING_ORDER.indexOf(prev);
+      return LIGHTING_ORDER[(idx + 1) % LIGHTING_ORDER.length];
+    });
   }, []);
 
   // Track browser fullscreen state
@@ -491,6 +502,7 @@ function App() {
             currentPage={currentPage}
             zoomLevel={zoomLevel}
             scrollMode={scrollMode}
+            lightingMode={lightingMode}
             onPageChange={setCurrentPage}
             onZoomChange={handleZoomChange}
             jumpRequest={jumpRequest}
@@ -521,6 +533,7 @@ function App() {
             isVisible={isToolbarVisible || isSearchOpen || isToolbarPinned}
             isFullscreen={isFullscreen}
             wakeLockEnabled={wakeLockEnabled}
+            lightingMode={lightingMode}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -532,6 +545,7 @@ function App() {
             onScrollModeChange={setScrollMode}
             onToggleFullscreen={handleToggleFullscreen}
             onToggleWakeLock={() => setWakeLockEnabled((prev) => !prev)}
+            onCycleLightingMode={handleCycleLightingMode}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}

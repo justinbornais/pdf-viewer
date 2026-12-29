@@ -4,6 +4,7 @@ import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
 import { useIdlePrefetch } from '../hooks/useIdlePrefetch';
 import { getVisiblePageRange } from '../utils/pagination';
+import type { LightingMode } from '../types';
 
 const RENDER_BUFFER_PAGES = 2;
 const ZOOM_DEBOUNCE_MS = 150;
@@ -21,6 +22,7 @@ interface PdfViewerProps {
   currentPage: number;
   zoomLevel: number;
   scrollMode: 'horizontal' | 'vertical';
+  lightingMode?: LightingMode;
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
   jumpRequest?: JumpRequest | null;
@@ -35,6 +37,7 @@ export function PdfViewer({
   currentPage,
   zoomLevel,
   scrollMode,
+  lightingMode = 'paper',
   onPageChange,
   onZoomChange,
   jumpRequest,
@@ -300,6 +303,7 @@ export function PdfViewer({
                 pageNumber={pageNum}
                 zoomLevel={renderZoom}
                 displayScale={displayScale}
+                lightingMode={lightingMode}
                 width={renderWidth}
                 height={renderHeight}
                 searchQuery={searchQuery}

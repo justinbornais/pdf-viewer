@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
 import { getErrorName } from '../utils/errors';
+import type { LightingMode } from '../types';
+
+const LIGHTING_FILTERS: Record<LightingMode, string | undefined> = {
+  paper: undefined,
+  'off-white': 'brightness(0.96) sepia(0.06)',
+  warm: 'sepia(0.22) brightness(0.93) contrast(0.98)',
+  dark: 'invert(0.9) hue-rotate(180deg)',
+};
 
 const MAX_DPR = 2;
 const MAX_CANVAS_PIXELS = 16_000_000;
@@ -21,6 +29,7 @@ interface PageCanvasProps {
   pageNumber: number;
   zoomLevel: number;
   displayScale?: number;
+  lightingMode?: LightingMode;
   width: number;
   height: number;
   searchQuery?: string;
@@ -91,6 +100,7 @@ export function PageCanvas({
   pageNumber,
   zoomLevel,
   displayScale = 1,
+  lightingMode = 'paper',
   width,
   height,
   searchQuery = '',
@@ -284,10 +294,15 @@ export function PageCanvas({
     height: height > 0 ? `${Math.floor(height)}px` : undefined,
     transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
     transformOrigin: 'top left',
+    filter: LIGHTING_FILTERS[lightingMode],
   };
 
   return (
-    <div className="relative bg-white shadow-lg" style={scaledStyle}>
+    <div
+      className="relative bg-white shadow-lg"
+      data-lighting-mode={lightingMode}
+      style={scaledStyle}
+    >
       <canvas
         ref={canvasRef}
         className="block"

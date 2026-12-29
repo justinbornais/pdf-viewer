@@ -18,6 +18,8 @@ export interface PageDimensions {
   aspectRatio: number;
 }
 
+export type LightingMode = 'paper' | 'off-white' | 'warm' | 'dark';
+
 export interface VisiblePageRange {
   start: number;
   end: number;

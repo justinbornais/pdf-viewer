@@ -1,4 +1,19 @@
 import { useState, type FormEvent } from 'react';
+import type { LightingMode } from '../types';
+
+const LIGHTING_LABELS: Record<LightingMode, string> = {
+  paper: 'Paper',
+  'off-white': 'Off-White',
+  warm: 'Warm',
+  dark: 'Dark',
+};
+
+const LIGHTING_SWATCH: Record<LightingMode, string> = {
+  paper: 'bg-white border-gray-400',
+  'off-white': 'bg-[#f6f3ea] border-amber-200',
+  warm: 'bg-[#ede0c8] border-amber-400',
+  dark: 'bg-gray-900 border-gray-500',
+};
 
 interface ToolbarProps {
   zoomLevel: number;
@@ -8,6 +23,7 @@ interface ToolbarProps {
   isVisible: boolean;
   isFullscreen: boolean;
   wakeLockEnabled: boolean;
+  lightingMode: LightingMode;
   onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
@@ -16,6 +32,7 @@ interface ToolbarProps {
   onScrollModeChange: (mode: 'horizontal' | 'vertical') => void;
   onToggleFullscreen: () => void;
   onToggleWakeLock: () => void;
+  onCycleLightingMode: () => void;
   onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -29,6 +46,7 @@ export function Toolbar({
   isVisible,
   isFullscreen,
   wakeLockEnabled,
+  lightingMode,
   onInteractionChange,
   onZoomChange,
   onFitToPage,
@@ -37,6 +55,7 @@ export function Toolbar({
   onScrollModeChange,
   onToggleFullscreen,
   onToggleWakeLock,
+  onCycleLightingMode,
   onToggleSearch,
   onDownload,
   onClose,
@@ -156,6 +175,16 @@ export function Toolbar({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12M8 12h12m-12 5h12M3 7h.01M3 12h.01M3 17h.01" />
           </svg>
         )}
+      </button>
+
+      <button
+        onClick={onCycleLightingMode}
+        aria-label="Cycle lighting mode"
+        title={`Lighting: ${LIGHTING_LABELS[lightingMode]} (click to cycle)`}
+        className="flex items-center gap-1.5 px-2 py-1.5 hover:bg-gray-700 rounded-lg text-xs font-medium text-gray-200 cursor-pointer"
+      >
+        <span className={`w-3.5 h-3.5 rounded-full border ${LIGHTING_SWATCH[lightingMode]}`} />
+        <span className="hidden sm:inline">{LIGHTING_LABELS[lightingMode]}</span>
       </button>
 
       <button
