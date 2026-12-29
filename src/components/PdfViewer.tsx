@@ -329,7 +329,7 @@ export function PdfViewer({
       data-pdf-viewer-container
       className={`
         flex gap-1 p-2.5 h-screen w-full bg-gray-900 scroll-smooth
-        ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-hidden items-stretch'}
+        ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-auto'}
       `}
     >
       {coverOffset && scrollMode === 'horizontal' && (() => {
@@ -361,7 +361,9 @@ export function PdfViewer({
           <div
             key={pageNum}
             data-page-number={pageNum}
-            className="flex-shrink-0 flex items-start justify-start relative overflow-hidden"
+            className={`flex-shrink-0 flex items-start justify-start relative overflow-hidden ${
+              scrollMode === 'vertical' ? 'mx-auto' : ''
+            }`}
             style={{
               width: `${Math.floor(scaledWidth)}px`,
               height: `${Math.floor(scaledHeight)}px`,
