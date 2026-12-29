@@ -13,6 +13,42 @@ export interface CropBox {
 
 export const EMPTY_CROP_BOX: CropBox = { left: 0, top: 0, right: 0, bottom: 0 };
 
+export interface ContentFitTransform {
+  /** Uniform enlargement factor (>= 1) to fill the standard page frame with trimmed content */
+  contentScale: number;
+  /** Horizontal offset (in page-frame units) to center the enlarged content */
+  offsetX: number;
+  /** Vertical offset (in page-frame units) to center the enlarged content */
+  offsetY: number;
+}
+
+/**
+ * Compute uniform enlargement scale and centering offsets so a page's trimmed ink
+ * region fills the standard page frame (Letter/A4) with minimal whitespace and no distortion.
+ */
+export function computeContentFitTransform(
+  cropBox: CropBox | undefined,
+  frameWidth: number,
+  frameHeight: number
+): ContentFitTransform {
+  if (!cropBox) {
+    return { contentScale: 1, offsetX: 0, offsetY: 0 };
+  }
+  const contentW = Math.max(0.3, 1 - cropBox.left - cropBox.right);
+  const contentH = Math.max(0.3, 1 - cropBox.top - cropBox.bottom);
+  const contentScale = Math.min(1 / contentW, 1 / contentH);
+  const enlargedW = frameWidth * contentScale;
+  const enlargedH = frameHeight * contentScale;
+  const padX = (frameWidth - contentW * enlargedW) / 2;
+  const padY = (frameHeight - contentH * enlargedH) / 2;
+
+  return {
+    contentScale,
+    offsetX: padX - cropBox.left * enlargedW,
+    offsetY: padY - cropBox.top * enlargedH,
+  };
+}
+
 const MAX_CROP_INSET = 0.35;
 const CROP_PADDING = 0.025;
 const INK_LUMINANCE_THRESHOLD = 245;

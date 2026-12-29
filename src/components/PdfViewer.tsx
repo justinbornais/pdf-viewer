@@ -307,10 +307,9 @@ export function PdfViewer({
       {pagesToRender.map((pageNum) => {
         const baseSize = getPageSize(pageNum);
         const cropBox = smartCrop ? getCropBox(pageNum) : undefined;
-        const visibleWidthFactor = cropBox ? Math.max(0.3, 1 - cropBox.left - cropBox.right) : 1;
-        const visibleHeightFactor = cropBox ? Math.max(0.3, 1 - cropBox.top - cropBox.bottom) : 1;
-        const scaledWidth = baseSize.width * zoomLevel * visibleWidthFactor;
-        const scaledHeight = baseSize.height * zoomLevel * visibleHeightFactor;
+        // Keep the standard Letter/A4 page frame size; smartCrop enlarges content inside it
+        const scaledWidth = baseSize.width * zoomLevel;
+        const scaledHeight = baseSize.height * zoomLevel;
         const renderWidth = baseSize.width * renderZoom;
         const renderHeight = baseSize.height * renderZoom;
         const displayScale = renderZoom > 0 ? zoomLevel / renderZoom : 1;

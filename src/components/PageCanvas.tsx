@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { TextLayer } from '../config/pdfjs';
 import { getErrorName } from '../utils/errors';
-import { detectPageCropBox, type CropBox } from '../utils/smartCrop';
+import { computeContentFitTransform, detectPageCropBox, type CropBox } from '../utils/smartCrop';
 import type { LightingMode } from '../types';
 
 const LIGHTING_FILTERS: Record<LightingMode, string | undefined> = {
@@ -145,13 +145,19 @@ export function PageCanvas({
         const baseViewport = page.getViewport({ scale: 1 });
         onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
 
-        if (smartCrop && onCropDetected && !cropBox) {
+        let activeCrop = cropBox;
+        if (smartCrop && onCropDetected && !activeCrop) {
           const detected = await detectPageCropBox(page);
           if (cancelled) return;
           onCropDetected(pageNumber, detected);
+          activeCrop = detected;
         }
 
-        const viewport = page.getViewport({ scale: zoomLevel });
+        const fitTransform = smartCrop
+          ? computeContentFitTransform(activeCrop, baseViewport.width * zoomLevel, baseViewport.height * zoomLevel)
+          : { contentScale: 1, offsetX: 0, offsetY: 0 };
+
+        const viewport = page.getViewport({ scale: zoomLevel * fitTransform.contentScale });
         const visibleCtx = canvas.getContext('2d');
         if (!visibleCtx || cancelled) return;
 
@@ -318,77 +324,88 @@ export function PageCanvas({
     };
   }, []);
 
-  const offsetLeft = smartCrop && cropBox ? -cropBox.left * width * displayScale : 0;
-  const offsetTop = smartCrop && cropBox ? -cropBox.top * height * displayScale : 0;
+  const fitTransform = smartCrop
+    ? computeContentFitTransform(cropBox, width, height)
+    : { contentScale: 1, offsetX: 0, offsetY: 0 };
+  const contentWidth = width * fitTransform.contentScale;
+  const contentHeight = height * fitTransform.contentScale;
 
-  const scaledStyle = {
+  const frameStyle = {
     width: width > 0 ? `${Math.floor(width)}px` : undefined,
     height: height > 0 ? `${Math.floor(height)}px` : undefined,
-    marginLeft: offsetLeft !== 0 ? `${offsetLeft}px` : undefined,
-    marginTop: offsetTop !== 0 ? `${offsetTop}px` : undefined,
     transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
     transformOrigin: 'top left',
     filter: LIGHTING_FILTERS[lightingMode],
   };
 
+  const innerStyle = {
+    width: contentWidth > 0 ? `${Math.floor(contentWidth)}px` : undefined,
+    height: contentHeight > 0 ? `${Math.floor(contentHeight)}px` : undefined,
+    left: fitTransform.offsetX !== 0 ? `${fitTransform.offsetX}px` : undefined,
+    top: fitTransform.offsetY !== 0 ? `${fitTransform.offsetY}px` : undefined,
+  };
+
   return (
     <div
-      className="relative bg-white shadow-lg"
+      className="relative bg-white shadow-lg overflow-hidden"
       data-lighting-mode={lightingMode}
-      style={scaledStyle}
+      data-content-scale={fitTransform.contentScale.toFixed(3)}
+      style={frameStyle}
     >
-      <canvas
-        ref={canvasRef}
-        className="block"
-        style={{
-          width: width > 0 ? `${Math.floor(width)}px` : undefined,
-          height: height > 0 ? `${Math.floor(height)}px` : undefined,
-        }}
-        role="img"
-        aria-label={`PDF page ${pageNumber}`}
-      />
-      <div ref={textLayerRef} className="pdf-text-layer" />
-      {links.length > 0 && (
-        <div className="pdf-annotation-layer">
-          {links.map((link) =>
-            link.href ? (
-              <a
-                key={link.id}
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={link.title}
-                aria-label={link.title}
-                style={{
-                  left: `${link.left}px`,
-                  top: `${link.top}px`,
-                  width: `${link.width}px`,
-                  height: `${link.height}px`,
-                }}
-              />
-            ) : (
-              <a
-                key={link.id}
-                href={`#page-${link.destPage}`}
-                title={link.title}
-                aria-label={link.title}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (link.destPage) {
-                    onNavigateToPage?.(link.destPage);
-                  }
-                }}
-                style={{
-                  left: `${link.left}px`,
-                  top: `${link.top}px`,
-                  width: `${link.width}px`,
-                  height: `${link.height}px`,
-                }}
-              />
-            )
-          )}
-        </div>
-      )}
+      <div className="relative" style={innerStyle}>
+        <canvas
+          ref={canvasRef}
+          className="block"
+          style={{
+            width: contentWidth > 0 ? `${Math.floor(contentWidth)}px` : undefined,
+            height: contentHeight > 0 ? `${Math.floor(contentHeight)}px` : undefined,
+          }}
+          role="img"
+          aria-label={`PDF page ${pageNumber}`}
+        />
+        <div ref={textLayerRef} className="pdf-text-layer" />
+        {links.length > 0 && (
+          <div className="pdf-annotation-layer">
+            {links.map((link) =>
+              link.href ? (
+                <a
+                  key={link.id}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={link.title}
+                  aria-label={link.title}
+                  style={{
+                    left: `${link.left}px`,
+                    top: `${link.top}px`,
+                    width: `${link.width}px`,
+                    height: `${link.height}px`,
+                  }}
+                />
+              ) : (
+                <a
+                  key={link.id}
+                  href={`#page-${link.destPage}`}
+                  title={link.title}
+                  aria-label={link.title}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (link.destPage) {
+                      onNavigateToPage?.(link.destPage);
+                    }
+                  }}
+                  style={{
+                    left: `${link.left}px`,
+                    top: `${link.top}px`,
+                    width: `${link.width}px`,
+                    height: `${link.height}px`,
+                  }}
+                />
+              )
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
