@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { TextLayer } from '../config/pdfjs';
 import { getErrorName } from '../utils/errors';
 import { detectPageCropBox, type CropBox } from '../utils/smartCrop';
 import type { LightingMode } from '../types';
