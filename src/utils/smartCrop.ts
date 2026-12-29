@@ -1,13 +1,13 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 export interface CropBox {
-  /** Fraction trimmed from left edge (0..0.35) */
+  /** Fraction trimmed from left edge (0..0.42) */
   left: number;
-  /** Fraction trimmed from top edge (0..0.35) */
+  /** Fraction trimmed from top edge (0..0.42) */
   top: number;
-  /** Fraction trimmed from right edge (0..0.35) */
+  /** Fraction trimmed from right edge (0..0.42) */
   right: number;
-  /** Fraction trimmed from bottom edge (0..0.35) */
+  /** Fraction trimmed from bottom edge (0..0.42) */
   bottom: number;
 }
 
@@ -34,8 +34,8 @@ export function computeContentFitTransform(
   if (!cropBox) {
     return { contentScale: 1, offsetX: 0, offsetY: 0 };
   }
-  const contentW = Math.max(0.3, 1 - cropBox.left - cropBox.right);
-  const contentH = Math.max(0.3, 1 - cropBox.top - cropBox.bottom);
+  const contentW = Math.max(0.16, 1 - cropBox.left - cropBox.right);
+  const contentH = Math.max(0.16, 1 - cropBox.top - cropBox.bottom);
   const contentScale = Math.min(1 / contentW, 1 / contentH);
   const enlargedW = frameWidth * contentScale;
   const enlargedH = frameHeight * contentScale;
@@ -49,9 +49,9 @@ export function computeContentFitTransform(
   };
 }
 
-const MAX_CROP_INSET = 0.35;
-const CROP_PADDING = 0.025;
-const INK_LUMINANCE_THRESHOLD = 245;
+const MAX_CROP_INSET = 0.42;
+const CROP_PADDING = 0.008;
+const INK_LUMINANCE_THRESHOLD = 235;
 
 /**
  * Clamp a raw crop box so no inset exceeds MAX_CROP_INSET and no value is negative/NaN.
@@ -73,7 +73,7 @@ export function clampCropBox(box: CropBox): CropBox {
  * Returns normalized inset fractions to trim empty white margins safely.
  */
 export async function detectPageCropBox(page: PDFPageProxy): Promise<CropBox> {
-  const viewport = page.getViewport({ scale: 0.25 });
+  const viewport = page.getViewport({ scale: 0.35 });
   const width = Math.max(1, Math.floor(viewport.width));
   const height = Math.max(1, Math.floor(viewport.height));
 
