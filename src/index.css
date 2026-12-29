@@ -1,35 +1,44 @@
 @import "tailwindcss";
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 
-html {
-  background-color: rgb(17, 24, 39);
-  color: rgb(255, 255, 255);
-}
+  html {
+    background-color: rgb(17, 24, 39);
+    color: rgb(255, 255, 255);
+  }
 
-body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  overflow: hidden;
-  background-color: rgb(17, 24, 39);
-  color: rgb(255, 255, 255);
-}
+  body {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow: hidden;
+    background-color: rgb(17, 24, 39);
+    color: rgb(255, 255, 255);
+  }
 
-#root {
-  width: 100%;
-  height: 100vh;
-  background-color: rgb(17, 24, 39);
-  color: rgb(255, 255, 255);
-}
+  #root {
+    width: 100%;
+    height: 100vh;
+    background-color: rgb(17, 24, 39);
+    color: rgb(255, 255, 255);
+  }
 
-/* Smooth scrolling */
-html {
-  scroll-behavior: smooth;
+  button {
+    transition-property: background-color, border-color, color, opacity;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+  }
+
+  input {
+    transition-property: border-color, outline-color;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+  }
 }
 
 /* Custom scrollbar */
@@ -51,45 +60,13 @@ html {
   background: rgb(107, 114, 128);
 }
 
-/* Loading animation */
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
-
-.animate-spin {
-  animation: spin 1s linear infinite;
-}
-
-/* Page fade-in animation */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-canvas {
-  animation: fadeIn 0.3s ease-out;
-}
-
-/* Button base styles */
-button {
-  transition-property: background-color, border-color;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 200ms;
-}
-
-/* Input base styles */
-input {
-  transition-property: border-color, outline-color;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
-  transition-duration: 150ms;
-}
-
-

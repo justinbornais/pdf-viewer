@@ -135,35 +135,15 @@ export function PdfViewer({
       ref={containerRef}
       data-pdf-viewer-container
       className={`
-        flex
-        ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto' : 'flex-col overflow-y-auto'}
-        h-screen w-full
+        flex gap-1 p-2.5 h-screen w-full bg-gray-900 scroll-smooth
+        ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-hidden items-stretch'}
       `}
-      style={{
-        display: 'flex',
-        gap: '4px',
-        padding: '10px',
-        flexDirection: scrollMode === 'horizontal' ? 'row' : 'column',
-        overflowX: scrollMode === 'horizontal' ? 'auto' : 'hidden',
-        overflowY: scrollMode === 'vertical' ? 'auto' : 'hidden',
-        height: '100vh',
-        width: '100%',
-        scrollBehavior: 'smooth',
-        backgroundColor: '#111827',
-        alignItems: scrollMode === 'horizontal' ? 'center' : 'stretch',
-      }}
     >
       {pagesToRender.map((pageNum) => (
         <div
           key={pageNum}
           data-page-number={pageNum}
-          className="flex-shrink-0"
-          style={{
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          className="flex-shrink-0 flex items-center justify-center"
         >
           <PageCanvas
             pdfDocument={pdfDocument}
