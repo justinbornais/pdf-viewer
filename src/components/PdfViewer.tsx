@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
+import { getVisiblePageRange } from '../utils/pagination';
+
+const RENDER_BUFFER_PAGES = 2;
 
 interface PdfViewerProps {
   pdfDocument: PDFDocumentProxy;
@@ -31,6 +34,23 @@ export function PdfViewer({
     () => Array.from({ length: pdfDocument.numPages }, (_, idx) => idx + 1),
     [pdfDocument.numPages]
   );
+
+  // Virtualize pages: mount only the visible spread plus a small buffer window
+  // (capped to a bounded count) so offscreen canvases release GPU/CPU memory.
+  const mountedPages = useMemo(() => {
+    const range = getVisiblePageRange(
+      currentPage,
+      pagesPerView,
+      RENDER_BUFFER_PAGES,
+      pdfDocument.numPages
+    );
+    const maxMounted = Math.max(7, pagesPerView + RENDER_BUFFER_PAGES * 2 + 2);
+    const set = new Set<number>();
+    for (let p = range.start; p <= range.end && set.size < maxMounted; p++) {
+      set.add(p);
+    }
+    return set;
+  }, [currentPage, pagesPerView, pdfDocument.numPages]);
 
   // Set up intersection observer scoped to the scroll container with zoom-safe thresholds
   useEffect(() => {
@@ -152,25 +172,35 @@ export function PdfViewer({
         const baseSize = getPageSize(pageNum);
         const scaledWidth = baseSize.width * zoomLevel;
         const scaledHeight = baseSize.height * zoomLevel;
+        const shouldMount = mountedPages.has(pageNum);
 
         return (
           <div
             key={pageNum}
             data-page-number={pageNum}
-            className="flex-shrink-0 flex items-center justify-center"
+            className="flex-shrink-0 flex items-center justify-center relative"
             style={{
               width: `${Math.floor(scaledWidth)}px`,
               height: `${Math.floor(scaledHeight)}px`,
             }}
           >
-            <PageCanvas
-              pdfDocument={pdfDocument}
-              pageNumber={pageNum}
-              zoomLevel={zoomLevel}
-              width={scaledWidth}
-              height={scaledHeight}
-              onPageDimensions={registerPageSize}
-            />
+            {shouldMount ? (
+              <PageCanvas
+                pdfDocument={pdfDocument}
+                pageNumber={pageNum}
+                zoomLevel={zoomLevel}
+                width={scaledWidth}
+                height={scaledHeight}
+                onPageDimensions={registerPageSize}
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="w-full h-full bg-gray-800/60 border border-gray-700/40 shadow-sm flex items-center justify-center text-gray-500 text-sm select-none"
+              >
+                Page {pageNum}
+              </div>
+            )}
           </div>
         );
       })}
