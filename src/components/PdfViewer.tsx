@@ -128,7 +128,7 @@ export function PdfViewer({
 
       if (scrollMode === 'horizontal' && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
         event.preventDefault();
-        container.scrollLeft += event.deltaY;
+        container.scrollBy({ left: event.deltaY, behavior: 'instant' });
       }
     };
 
