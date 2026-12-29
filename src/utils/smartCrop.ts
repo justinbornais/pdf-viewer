@@ -1,13 +1,13 @@
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 export interface CropBox {
-  /** Fraction trimmed from left edge (0..0.42) */
+  /** Fraction trimmed from left edge (0..0.48) */
   left: number;
-  /** Fraction trimmed from top edge (0..0.42) */
+  /** Fraction trimmed from top edge (0..0.48) */
   top: number;
-  /** Fraction trimmed from right edge (0..0.42) */
+  /** Fraction trimmed from right edge (0..0.48) */
   right: number;
-  /** Fraction trimmed from bottom edge (0..0.42) */
+  /** Fraction trimmed from bottom edge (0..0.48) */
   bottom: number;
 }
 
@@ -34,8 +34,8 @@ export function computeContentFitTransform(
   if (!cropBox) {
     return { contentScale: 1, offsetX: 0, offsetY: 0 };
   }
-  const contentW = Math.max(0.16, 1 - cropBox.left - cropBox.right);
-  const contentH = Math.max(0.16, 1 - cropBox.top - cropBox.bottom);
+  const contentW = Math.max(0.04, 1 - cropBox.left - cropBox.right);
+  const contentH = Math.max(0.04, 1 - cropBox.top - cropBox.bottom);
   const contentScale = Math.min(1 / contentW, 1 / contentH);
   const enlargedW = frameWidth * contentScale;
   const enlargedH = frameHeight * contentScale;
@@ -49,8 +49,8 @@ export function computeContentFitTransform(
   };
 }
 
-const MAX_CROP_INSET = 0.42;
-const CROP_PADDING = 0.008;
+const MAX_CROP_INSET = 0.48;
+const CROP_PADDING = 0;
 const INK_LUMINANCE_THRESHOLD = 235;
 
 /**
