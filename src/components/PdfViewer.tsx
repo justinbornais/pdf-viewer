@@ -10,6 +10,11 @@ const ZOOM_DEBOUNCE_MS = 150;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
 
+export interface JumpRequest {
+  page: number;
+  id: number;
+}
+
 interface PdfViewerProps {
   pdfDocument: PDFDocumentProxy;
   pagesPerView: number;
@@ -18,6 +23,7 @@ interface PdfViewerProps {
   scrollMode: 'horizontal' | 'vertical';
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
+  jumpRequest?: JumpRequest | null;
   viewportDimensions: { width: number; height: number };
 }
 
@@ -29,6 +35,7 @@ export function PdfViewer({
   scrollMode,
   onPageChange,
   onZoomChange,
+  jumpRequest,
   viewportDimensions: _viewportDimensions,
 }: PdfViewerProps) {
   void _viewportDimensions;
@@ -186,6 +193,12 @@ export function PdfViewer({
     },
     [pdfDocument.numPages, onPageChange]
   );
+
+  // Execute imperative jump requests triggered by toolbar or search
+  useEffect(() => {
+    if (!jumpRequest) return;
+    scrollToPage(jumpRequest.page);
+  }, [jumpRequest, scrollToPage]);
 
   // Handle keyboard navigation
   useEffect(() => {

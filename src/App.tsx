@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, type DragEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import './config/pdfjs'; // Initialize PDF.js
 import { PdfLoader } from './components/PdfLoader';
-import { PdfViewer } from './components/PdfViewer';
+import { PdfViewer, type JumpRequest } from './components/PdfViewer';
 import { Toolbar } from './components/Toolbar';
 import { calculatePagesPerView } from './utils/layout';
-import { loadPdfFromUrl } from './utils/pdfLoader';
+import { loadPdfFromUrl, loadPdfFromFile } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
 import { useResizeObserver } from './hooks/useResizeObserver';
@@ -23,7 +23,10 @@ function App() {
   const [pagesPerView, setPagesPerView] = useState(2);
   const [error, setError] = useState<string | null>(null);
   const [pageAspectRatio, setPageAspectRatio] = useState(0.707); // Default A4 ratio
+  const [jumpRequest, setJumpRequest] = useState<JumpRequest | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
+  const jumpIdRef = useRef(0);
 
   // Destroy any active PDFDocumentProxy on unmount
   useEffect(() => {
@@ -140,8 +143,101 @@ function App() {
     }
   }, [pdfDocument, pdfFilename]);
 
+  // Close current PDF and return to loader
+  const handleClosePdf = useCallback(() => {
+    if (pdfDocumentRef.current) {
+      void pdfDocumentRef.current.destroy();
+      pdfDocumentRef.current = null;
+    }
+    setPdfDocument(null);
+    setPdfFilename('document.pdf');
+    setCurrentPage(1);
+    setError(null);
+  }, []);
+
+  // Jump to a specific page
+  const handleJumpToPage = useCallback((page: number) => {
+    jumpIdRef.current += 1;
+    setJumpRequest({ page, id: jumpIdRef.current });
+  }, []);
+
+  // Fit current page to viewport width
+  const handleFitToWidth = useCallback(async () => {
+    if (!pdfDocument) return;
+    try {
+      const page = await pdfDocument.getPage(currentPage);
+      const viewport = page.getViewport({ scale: 1 });
+      const availableWidth = Math.max(200, viewportDimensions.width - 32);
+      const nextZoom = Math.max(0.5, Math.min(3, availableWidth / viewport.width));
+      setZoomLevel(nextZoom);
+    } catch {
+      // Ignore transient page lookup errors
+    }
+  }, [pdfDocument, currentPage, viewportDimensions.width]);
+
+  // Fit current page within the viewport
+  const handleFitToPage = useCallback(async () => {
+    if (!pdfDocument) return;
+    try {
+      const page = await pdfDocument.getPage(currentPage);
+      const viewport = page.getViewport({ scale: 1 });
+      const availableWidth = Math.max(200, viewportDimensions.width - 32);
+      const availableHeight = Math.max(200, viewportDimensions.height - 32);
+      const nextZoom = Math.max(
+        0.5,
+        Math.min(3, availableWidth / viewport.width, availableHeight / viewport.height)
+      );
+      setZoomLevel(nextZoom);
+    } catch {
+      // Ignore transient page lookup errors
+    }
+  }, [pdfDocument, currentPage, viewportDimensions.width, viewportDimensions.height]);
+
+  // Support dropping a PDF anywhere on the viewer to open it
+  const handleAppDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (!pdfDocument) return;
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+      setIsDraggingFile(true);
+    }
+  }, [pdfDocument]);
+
+  const handleAppDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDraggingFile(false);
+  }, []);
+
+  const handleAppDrop = useCallback(
+    async (e: DragEvent<HTMLDivElement>) => {
+      if (!pdfDocument) return;
+      e.preventDefault();
+      setIsDraggingFile(false);
+      const file = e.dataTransfer.files?.[0];
+      if (!file) return;
+      try {
+        const pdf = await loadPdfFromFile(file);
+        await handlePdfLoad(pdf, file.name);
+      } catch (err: unknown) {
+        handleError(getErrorMessage(err));
+      }
+    },
+    [pdfDocument, handlePdfLoad, handleError]
+  );
+
   return (
-    <div className="min-h-screen bg-gray-900 text-white flex flex-col">
+    <div
+      className="min-h-screen bg-gray-900 text-white flex flex-col relative"
+      onDragOver={handleAppDragOver}
+      onDragLeave={handleAppDragLeave}
+      onDrop={handleAppDrop}
+    >
+      {isDraggingFile && (
+        <div className="fixed inset-0 bg-blue-900/60 backdrop-blur-xs border-4 border-dashed border-blue-400 z-50 flex items-center justify-center pointer-events-none">
+          <div className="text-2xl font-semibold text-white bg-gray-900/90 px-6 py-3 rounded-xl shadow-xl">
+            Drop PDF to open
+          </div>
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -179,6 +275,7 @@ function App() {
             scrollMode={scrollMode}
             onPageChange={setCurrentPage}
             onZoomChange={setZoomLevel}
+            jumpRequest={jumpRequest}
             viewportDimensions={viewportDimensions}
           />
           <Toolbar
@@ -187,8 +284,12 @@ function App() {
             currentPage={currentPage}
             totalPages={pdfDocument.numPages}
             onZoomChange={setZoomLevel}
+            onFitToPage={handleFitToPage}
+            onFitToWidth={handleFitToWidth}
+            onJumpToPage={handleJumpToPage}
             onScrollModeChange={setScrollMode}
             onDownload={handleDownload}
+            onClose={handleClosePdf}
           />
         </>
       )}

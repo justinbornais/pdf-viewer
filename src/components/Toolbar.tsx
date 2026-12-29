@@ -1,11 +1,17 @@
+import { useState, type FormEvent } from 'react';
+
 interface ToolbarProps {
   zoomLevel: number;
   scrollMode: 'horizontal' | 'vertical';
   currentPage: number;
   totalPages: number;
   onZoomChange: (zoom: number) => void;
+  onFitToPage: () => void;
+  onFitToWidth: () => void;
+  onJumpToPage: (page: number) => void;
   onScrollModeChange: (mode: 'horizontal' | 'vertical') => void;
   onDownload: () => void;
+  onClose: () => void;
 }
 
 export function Toolbar({
@@ -14,20 +20,40 @@ export function Toolbar({
   currentPage,
   totalPages,
   onZoomChange,
+  onFitToPage,
+  onFitToWidth,
+  onJumpToPage,
   onScrollModeChange,
   onDownload,
+  onClose,
 }: ToolbarProps) {
+  const [pageInput, setPageInput] = useState<string | null>(null);
   const handleZoomIn = () => onZoomChange(Math.min(3, zoomLevel + 0.2));
   const handleZoomOut = () => onZoomChange(Math.max(0.5, zoomLevel - 0.2));
   const toggleScrollMode = () =>
     onScrollModeChange(scrollMode === 'horizontal' ? 'vertical' : 'horizontal');
+
+  const commitPageInput = () => {
+    if (pageInput === null) return;
+    const parsed = parseInt(pageInput, 10);
+    setPageInput(null);
+    if (!Number.isNaN(parsed)) {
+      const clamped = Math.max(1, Math.min(totalPages, parsed));
+      onJumpToPage(clamped);
+    }
+  };
+
+  const handlePageSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    commitPageInput();
+  };
 
   return (
     <div className="fixed bottom-6 right-6 bg-gray-800/95 backdrop-blur-sm rounded-lg shadow-2xl p-2 flex items-center gap-1 z-50 border border-gray-700/60">
       <button
         onClick={handleZoomOut}
         aria-label="Zoom out"
-        className="p-2.5 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
+        className="p-2 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
         title="Zoom Out"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -35,18 +61,14 @@ export function Toolbar({
         </svg>
       </button>
 
-      <div className="flex items-center px-2 text-sm font-medium text-white tabular-nums">
+      <div className="flex items-center px-1.5 text-sm font-medium text-white tabular-nums min-w-[3.25rem] justify-center">
         {Math.round(zoomLevel * 100)}%
-      </div>
-
-      <div className="flex items-center px-2 text-sm font-medium text-gray-400 tabular-nums">
-        {currentPage} / {totalPages}
       </div>
 
       <button
         onClick={handleZoomIn}
         aria-label="Zoom in"
-        className="p-2.5 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
+        className="p-2 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
         title="Zoom In"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -54,12 +76,49 @@ export function Toolbar({
         </svg>
       </button>
 
+      <button
+        onClick={onFitToWidth}
+        aria-label="Fit to width"
+        className="px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg text-gray-200 cursor-pointer"
+        title="Fit to Width"
+      >
+        Width
+      </button>
+
+      <button
+        onClick={onFitToPage}
+        aria-label="Fit to page"
+        className="px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg text-gray-200 cursor-pointer"
+        title="Fit to Page"
+      >
+        Page
+      </button>
+
+      <div className="w-px h-6 bg-gray-700 mx-1" />
+
+      <form onSubmit={handlePageSubmit} className="flex items-center gap-1 px-1">
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Jump to page"
+          value={pageInput ?? String(currentPage)}
+          onFocus={(e) => {
+            setPageInput(String(currentPage));
+            e.currentTarget.select();
+          }}
+          onChange={(e) => setPageInput(e.target.value)}
+          onBlur={commitPageInput}
+          className="w-11 px-1.5 py-1 text-center text-sm font-medium bg-gray-900 border border-gray-700 rounded text-white focus:outline-none focus:ring-2 focus:ring-blue-500 tabular-nums"
+        />
+        <span className="text-sm font-medium text-gray-400 tabular-nums">/ {totalPages}</span>
+      </form>
+
       <div className="w-px h-6 bg-gray-700 mx-1" />
 
       <button
         onClick={toggleScrollMode}
         aria-label="Toggle scroll mode"
-        className="p-2.5 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
+        className="p-2 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
         title={`Switch to ${scrollMode === 'horizontal' ? 'Vertical' : 'Horizontal'} Scroll`}
       >
         {scrollMode === 'horizontal' ? (
@@ -76,11 +135,22 @@ export function Toolbar({
       <button
         onClick={onDownload}
         aria-label="Download PDF"
-        className="p-2.5 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
+        className="p-2 hover:bg-gray-700 rounded-lg text-white cursor-pointer"
         title="Download PDF"
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+      </button>
+
+      <button
+        onClick={onClose}
+        aria-label="Close PDF"
+        className="p-2 hover:bg-gray-700 rounded-lg text-gray-300 hover:text-white cursor-pointer"
+        title="Close / Open another PDF"
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
         </svg>
       </button>
     </div>

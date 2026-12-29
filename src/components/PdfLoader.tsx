@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { loadPdfFromUrl, loadPdfFromFile } from '../utils/pdfLoader';
 import { getErrorMessage, getErrorName } from '../utils/errors';
@@ -12,6 +12,7 @@ interface PdfLoaderProps {
 export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -25,6 +26,28 @@ export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     return controller;
+  };
+
+  const loadFile = async (file: File) => {
+    const controller = beginLoad();
+    setLoading(true);
+    try {
+      const pdf = await loadPdfFromFile(file, controller.signal);
+      if (controller.signal.aborted) {
+        void pdf.destroy();
+        return;
+      }
+      onPdfLoad(pdf, file.name);
+    } catch (error: unknown) {
+      if (controller.signal.aborted || getErrorName(error) === 'AbortError') {
+        return;
+      }
+      onError(getErrorMessage(error));
+    } finally {
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
+    }
   };
 
   const handleUrlSubmit = async (e: FormEvent) => {
@@ -57,33 +80,42 @@ export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
     // Reset input value so re-selecting the same file still fires onChange
     e.target.value = '';
     if (!file) return;
+    await loadFile(file);
+  };
 
-    const controller = beginLoad();
-    setLoading(true);
-    try {
-      const pdf = await loadPdfFromFile(file, controller.signal);
-      if (controller.signal.aborted) {
-        void pdf.destroy();
-        return;
-      }
-      onPdfLoad(pdf, file.name);
-    } catch (error: unknown) {
-      if (controller.signal.aborted || getErrorName(error) === 'AbortError') {
-        return;
-      }
-      onError(getErrorMessage(error));
-    } finally {
-      if (abortControllerRef.current === controller) {
-        setLoading(false);
-      }
-    }
+  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    await loadFile(file);
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto p-6 space-y-6">
+    <div
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`w-full max-w-2xl mx-auto p-6 space-y-6 rounded-xl border-2 border-dashed transition-colors ${
+        isDragging ? 'border-blue-500 bg-blue-500/10' : 'border-gray-700/60 bg-gray-900/40'
+      }`}
+    >
       <div className="text-center">
         <h1 className="text-4xl font-bold mb-2">PDF Viewer</h1>
-        <p className="text-gray-400">Load a PDF to get started</p>
+        <p className="text-gray-400">Load a PDF from a URL, choose a file, or drag and drop one here</p>
       </div>
 
       {/* URL Input */}
