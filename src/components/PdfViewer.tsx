@@ -25,6 +25,7 @@ interface PdfViewerProps {
   lightingMode?: LightingMode;
   coverOffset?: boolean;
   rollingTurn?: boolean;
+  smartCrop?: boolean;
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
   jumpRequest?: JumpRequest | null;
@@ -42,6 +43,7 @@ export function PdfViewer({
   lightingMode = 'paper',
   coverOffset = false,
   rollingTurn = false,
+  smartCrop = false,
   onPageChange,
   onZoomChange,
   jumpRequest,
@@ -51,7 +53,13 @@ export function PdfViewer({
 }: PdfViewerProps) {
   void _viewportDimensions;
   const containerRef = useRef<HTMLDivElement>(null);
-  const { getPageSize, registerPageSize, ensurePageSize } = usePageDimensions(pdfDocument);
+  const {
+    getPageSize,
+    registerPageSize,
+    ensurePageSize,
+    getCropBox,
+    registerCropBox,
+  } = usePageDimensions(pdfDocument);
   useIdlePrefetch(pdfDocument, currentPage, ensurePageSize);
   const [debouncedZoom, setDebouncedZoom] = useState<{ doc: PDFDocumentProxy; zoom: number }>(() => ({
     doc: pdfDocument,
@@ -298,8 +306,11 @@ export function PdfViewer({
       })()}
       {pagesToRender.map((pageNum) => {
         const baseSize = getPageSize(pageNum);
-        const scaledWidth = baseSize.width * zoomLevel;
-        const scaledHeight = baseSize.height * zoomLevel;
+        const cropBox = smartCrop ? getCropBox(pageNum) : undefined;
+        const visibleWidthFactor = cropBox ? Math.max(0.3, 1 - cropBox.left - cropBox.right) : 1;
+        const visibleHeightFactor = cropBox ? Math.max(0.3, 1 - cropBox.top - cropBox.bottom) : 1;
+        const scaledWidth = baseSize.width * zoomLevel * visibleWidthFactor;
+        const scaledHeight = baseSize.height * zoomLevel * visibleHeightFactor;
         const renderWidth = baseSize.width * renderZoom;
         const renderHeight = baseSize.height * renderZoom;
         const displayScale = renderZoom > 0 ? zoomLevel / renderZoom : 1;
@@ -322,11 +333,14 @@ export function PdfViewer({
                 zoomLevel={renderZoom}
                 displayScale={displayScale}
                 lightingMode={lightingMode}
+                smartCrop={smartCrop}
+                cropBox={cropBox}
                 width={renderWidth}
                 height={renderHeight}
                 searchQuery={searchQuery}
                 isActiveSearchPage={activeSearchPage === pageNum}
                 onPageDimensions={registerPageSize}
+                onCropDetected={registerCropBox}
                 onNavigateToPage={scrollToPage}
               />
             ) : (

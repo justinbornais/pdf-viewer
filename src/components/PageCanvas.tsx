@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
 import { getErrorName } from '../utils/errors';
+import { detectPageCropBox, type CropBox } from '../utils/smartCrop';
 import type { LightingMode } from '../types';
 
 const LIGHTING_FILTERS: Record<LightingMode, string | undefined> = {
@@ -30,11 +31,14 @@ interface PageCanvasProps {
   zoomLevel: number;
   displayScale?: number;
   lightingMode?: LightingMode;
+  smartCrop?: boolean;
+  cropBox?: CropBox;
   width: number;
   height: number;
   searchQuery?: string;
   isActiveSearchPage?: boolean;
   onPageDimensions?: (pageNumber: number, width: number, height: number) => void;
+  onCropDetected?: (pageNumber: number, crop: CropBox) => void;
   onNavigateToPage?: (pageNumber: number) => void;
 }
 
@@ -101,11 +105,14 @@ export function PageCanvas({
   zoomLevel,
   displayScale = 1,
   lightingMode = 'paper',
+  smartCrop = false,
+  cropBox,
   width,
   height,
   searchQuery = '',
   isActiveSearchPage = false,
   onPageDimensions,
+  onCropDetected,
   onNavigateToPage,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -136,6 +143,12 @@ export function PageCanvas({
 
         const baseViewport = page.getViewport({ scale: 1 });
         onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
+
+        if (smartCrop && onCropDetected && !cropBox) {
+          const detected = await detectPageCropBox(page);
+          if (cancelled) return;
+          onCropDetected(pageNumber, detected);
+        }
 
         const viewport = page.getViewport({ scale: zoomLevel });
         const visibleCtx = canvas.getContext('2d');
@@ -291,7 +304,7 @@ export function PageCanvas({
         textLayer = null;
       }
     };
-  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions]);
+  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions, smartCrop, onCropDetected, cropBox]);
 
   // Explicitly release GPU/CPU bitmap backing memory when unmounted
   useEffect(() => {
@@ -304,9 +317,14 @@ export function PageCanvas({
     };
   }, []);
 
+  const offsetLeft = smartCrop && cropBox ? -cropBox.left * width * displayScale : 0;
+  const offsetTop = smartCrop && cropBox ? -cropBox.top * height * displayScale : 0;
+
   const scaledStyle = {
     width: width > 0 ? `${Math.floor(width)}px` : undefined,
     height: height > 0 ? `${Math.floor(height)}px` : undefined,
+    marginLeft: offsetLeft !== 0 ? `${offsetLeft}px` : undefined,
+    marginTop: offsetTop !== 0 ? `${offsetTop}px` : undefined,
     transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
     transformOrigin: 'top left',
     filter: LIGHTING_FILTERS[lightingMode],

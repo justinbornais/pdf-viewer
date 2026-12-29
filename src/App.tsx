@@ -43,6 +43,7 @@ function App() {
   const [lightingMode, setLightingMode] = useState<LightingMode>('paper');
   const [coverOffset, setCoverOffset] = useState(false);
   const [rollingTurn, setRollingTurn] = useState(false);
+  const [smartCrop, setSmartCrop] = useState(false);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
@@ -507,6 +508,7 @@ function App() {
             lightingMode={lightingMode}
             coverOffset={coverOffset}
             rollingTurn={rollingTurn}
+            smartCrop={smartCrop}
             onPageChange={setCurrentPage}
             onZoomChange={handleZoomChange}
             jumpRequest={jumpRequest}
@@ -540,6 +542,7 @@ function App() {
             lightingMode={lightingMode}
             coverOffset={coverOffset}
             rollingTurn={rollingTurn}
+            smartCrop={smartCrop}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -554,6 +557,7 @@ function App() {
             onCycleLightingMode={handleCycleLightingMode}
             onToggleCoverOffset={() => setCoverOffset((prev) => !prev)}
             onToggleRollingTurn={() => setRollingTurn((prev) => !prev)}
+            onToggleSmartCrop={() => setSmartCrop((prev) => !prev)}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}

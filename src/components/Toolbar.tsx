@@ -26,6 +26,7 @@ interface ToolbarProps {
   lightingMode: LightingMode;
   coverOffset: boolean;
   rollingTurn: boolean;
+  smartCrop: boolean;
   onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
@@ -37,6 +38,7 @@ interface ToolbarProps {
   onCycleLightingMode: () => void;
   onToggleCoverOffset: () => void;
   onToggleRollingTurn: () => void;
+  onToggleSmartCrop: () => void;
   onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -53,6 +55,7 @@ export function Toolbar({
   lightingMode,
   coverOffset,
   rollingTurn,
+  smartCrop,
   onInteractionChange,
   onZoomChange,
   onFitToPage,
@@ -64,6 +67,7 @@ export function Toolbar({
   onCycleLightingMode,
   onToggleCoverOffset,
   onToggleRollingTurn,
+  onToggleSmartCrop,
   onToggleSearch,
   onDownload,
   onClose,
@@ -224,7 +228,7 @@ export function Toolbar({
           aria-expanded={optionsOpen}
           title="View Options"
           className={`p-2 hover:bg-gray-700 rounded-lg cursor-pointer ${
-            optionsOpen || coverOffset || rollingTurn ? 'text-blue-400' : 'text-gray-300'
+            optionsOpen || coverOffset || rollingTurn || smartCrop ? 'text-blue-400' : 'text-gray-300'
           }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -251,6 +255,16 @@ export function Toolbar({
                 checked={rollingTurn}
                 onChange={onToggleRollingTurn}
                 aria-label="Toggle rolling page turn"
+                className="accent-blue-500 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-gray-700/60 text-xs text-gray-200 cursor-pointer">
+              <span>Auto-Trim Margins</span>
+              <input
+                type="checkbox"
+                checked={smartCrop}
+                onChange={onToggleSmartCrop}
+                aria-label="Toggle auto-trim margins"
                 className="accent-blue-500 cursor-pointer"
               />
             </label>
