@@ -41,6 +41,8 @@ function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [wakeLockEnabled, setWakeLockEnabled] = useState(false);
   const [lightingMode, setLightingMode] = useState<LightingMode>('paper');
+  const [coverOffset, setCoverOffset] = useState(false);
+  const [rollingTurn, setRollingTurn] = useState(false);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
@@ -503,6 +505,8 @@ function App() {
             zoomLevel={zoomLevel}
             scrollMode={scrollMode}
             lightingMode={lightingMode}
+            coverOffset={coverOffset}
+            rollingTurn={rollingTurn}
             onPageChange={setCurrentPage}
             onZoomChange={handleZoomChange}
             jumpRequest={jumpRequest}
@@ -534,6 +538,8 @@ function App() {
             isFullscreen={isFullscreen}
             wakeLockEnabled={wakeLockEnabled}
             lightingMode={lightingMode}
+            coverOffset={coverOffset}
+            rollingTurn={rollingTurn}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -546,6 +552,8 @@ function App() {
             onToggleFullscreen={handleToggleFullscreen}
             onToggleWakeLock={() => setWakeLockEnabled((prev) => !prev)}
             onCycleLightingMode={handleCycleLightingMode}
+            onToggleCoverOffset={() => setCoverOffset((prev) => !prev)}
+            onToggleRollingTurn={() => setRollingTurn((prev) => !prev)}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}

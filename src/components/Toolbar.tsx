@@ -24,6 +24,8 @@ interface ToolbarProps {
   isFullscreen: boolean;
   wakeLockEnabled: boolean;
   lightingMode: LightingMode;
+  coverOffset: boolean;
+  rollingTurn: boolean;
   onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
@@ -33,6 +35,8 @@ interface ToolbarProps {
   onToggleFullscreen: () => void;
   onToggleWakeLock: () => void;
   onCycleLightingMode: () => void;
+  onToggleCoverOffset: () => void;
+  onToggleRollingTurn: () => void;
   onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -47,6 +51,8 @@ export function Toolbar({
   isFullscreen,
   wakeLockEnabled,
   lightingMode,
+  coverOffset,
+  rollingTurn,
   onInteractionChange,
   onZoomChange,
   onFitToPage,
@@ -56,11 +62,14 @@ export function Toolbar({
   onToggleFullscreen,
   onToggleWakeLock,
   onCycleLightingMode,
+  onToggleCoverOffset,
+  onToggleRollingTurn,
   onToggleSearch,
   onDownload,
   onClose,
 }: ToolbarProps) {
   const [pageInput, setPageInput] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const handleZoomIn = () => onZoomChange(Math.min(3, zoomLevel + 0.2));
   const handleZoomOut = () => onZoomChange(Math.max(0.5, zoomLevel - 0.2));
   const toggleScrollMode = () =>
@@ -207,6 +216,47 @@ export function Toolbar({
           </svg>
         )}
       </button>
+
+      <div className="relative">
+        <button
+          onClick={() => setOptionsOpen((prev) => !prev)}
+          aria-label="Sheet music view options"
+          aria-expanded={optionsOpen}
+          title="View Options"
+          className={`p-2 hover:bg-gray-700 rounded-lg cursor-pointer ${
+            optionsOpen || coverOffset || rollingTurn ? 'text-blue-400' : 'text-gray-300'
+          }`}
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+        </button>
+
+        {optionsOpen && (
+          <div className="absolute bottom-full right-0 mb-2 w-56 bg-gray-800/95 backdrop-blur-sm border border-gray-700/70 rounded-lg shadow-2xl p-2 space-y-1">
+            <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-gray-700/60 text-xs text-gray-200 cursor-pointer">
+              <span>Cover Page Offset</span>
+              <input
+                type="checkbox"
+                checked={coverOffset}
+                onChange={onToggleCoverOffset}
+                aria-label="Toggle cover page offset"
+                className="accent-blue-500 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-gray-700/60 text-xs text-gray-200 cursor-pointer">
+              <span>Rolling Page Turn</span>
+              <input
+                type="checkbox"
+                checked={rollingTurn}
+                onChange={onToggleRollingTurn}
+                aria-label="Toggle rolling page turn"
+                className="accent-blue-500 cursor-pointer"
+              />
+            </label>
+          </div>
+        )}
+      </div>
 
       <button
         onClick={onToggleFullscreen}

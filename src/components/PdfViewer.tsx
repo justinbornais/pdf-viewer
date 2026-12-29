@@ -23,6 +23,8 @@ interface PdfViewerProps {
   zoomLevel: number;
   scrollMode: 'horizontal' | 'vertical';
   lightingMode?: LightingMode;
+  coverOffset?: boolean;
+  rollingTurn?: boolean;
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
   jumpRequest?: JumpRequest | null;
@@ -38,6 +40,8 @@ export function PdfViewer({
   zoomLevel,
   scrollMode,
   lightingMode = 'paper',
+  coverOffset = false,
+  rollingTurn = false,
   onPageChange,
   onZoomChange,
   jumpRequest,
@@ -243,7 +247,7 @@ export function PdfViewer({
       }
 
       let targetPage: number | null = null;
-      const spreadStep = Math.max(1, pagesPerView);
+      const spreadStep = rollingTurn ? 1 : Math.max(1, pagesPerView);
 
       if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
         targetPage = Math.max(currentPage - 1, 1);
@@ -267,7 +271,7 @@ export function PdfViewer({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentPage, pagesPerView, pdfDocument.numPages, scrollToPage]);
+  }, [currentPage, pagesPerView, rollingTurn, pdfDocument.numPages, scrollToPage]);
 
   return (
     <div
@@ -278,6 +282,20 @@ export function PdfViewer({
         ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-hidden items-stretch'}
       `}
     >
+      {coverOffset && scrollMode === 'horizontal' && (() => {
+        const firstPageSize = getPageSize(1);
+        return (
+          <div
+            data-cover-spacer="true"
+            aria-hidden="true"
+            className="flex-shrink-0"
+            style={{
+              width: `${Math.floor(firstPageSize.width * zoomLevel)}px`,
+              height: `${Math.floor(firstPageSize.height * zoomLevel)}px`,
+            }}
+          />
+        );
+      })()}
       {pagesToRender.map((pageNum) => {
         const baseSize = getPageSize(pageNum);
         const scaledWidth = baseSize.width * zoomLevel;
