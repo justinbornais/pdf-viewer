@@ -178,6 +178,7 @@ function App() {
             zoomLevel={zoomLevel}
             scrollMode={scrollMode}
             onPageChange={setCurrentPage}
+            onZoomChange={setZoomLevel}
             viewportDimensions={viewportDimensions}
           />
           <Toolbar

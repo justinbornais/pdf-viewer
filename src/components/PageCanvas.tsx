@@ -9,6 +9,7 @@ interface PageCanvasProps {
   pdfDocument: PDFDocumentProxy;
   pageNumber: number;
   zoomLevel: number;
+  displayScale?: number;
   width: number;
   height: number;
   onPageDimensions?: (pageNumber: number, width: number, height: number) => void;
@@ -18,6 +19,7 @@ export function PageCanvas({
   pdfDocument,
   pageNumber,
   zoomLevel,
+  displayScale = 1,
   width,
   height,
   onPageDimensions,
@@ -104,6 +106,8 @@ export function PageCanvas({
       style={{
         width: width > 0 ? `${Math.floor(width)}px` : undefined,
         height: height > 0 ? `${Math.floor(height)}px` : undefined,
+        transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
+        transformOrigin: 'top left',
       }}
       role="img"
       aria-label={`PDF page ${pageNumber}`}

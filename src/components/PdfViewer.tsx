@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
 import { getVisiblePageRange } from '../utils/pagination';
 
 const RENDER_BUFFER_PAGES = 2;
+const ZOOM_DEBOUNCE_MS = 150;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 3;
 
 interface PdfViewerProps {
   pdfDocument: PDFDocumentProxy;
@@ -13,6 +16,7 @@ interface PdfViewerProps {
   zoomLevel: number;
   scrollMode: 'horizontal' | 'vertical';
   onPageChange: (page: number) => void;
+  onZoomChange?: (zoom: number) => void;
   viewportDimensions: { width: number; height: number };
 }
 
@@ -23,11 +27,72 @@ export function PdfViewer({
   zoomLevel,
   scrollMode,
   onPageChange,
+  onZoomChange,
   viewportDimensions: _viewportDimensions,
 }: PdfViewerProps) {
   void _viewportDimensions;
   const containerRef = useRef<HTMLDivElement>(null);
   const { getPageSize, registerPageSize } = usePageDimensions(pdfDocument);
+  const [renderZoom, setRenderZoom] = useState(zoomLevel);
+  const pendingScrollAdjustRef = useRef<{
+    ratio: number;
+    pointerX: number;
+    pointerY: number;
+    prevScrollLeft: number;
+    prevScrollTop: number;
+  } | null>(null);
+
+  // Debounce crisp PDF.js re-rendering while CSS transform handles smooth 60fps zoom
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setRenderZoom(zoomLevel);
+    }, ZOOM_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [zoomLevel]);
+
+  // Apply cursor-anchored scroll adjustment after zoom updates
+  useEffect(() => {
+    const container = containerRef.current;
+    const pending = pendingScrollAdjustRef.current;
+    if (!container || !pending) return;
+    pendingScrollAdjustRef.current = null;
+
+    const nextScrollLeft = (pending.prevScrollLeft + pending.pointerX) * pending.ratio - pending.pointerX;
+    const nextScrollTop = (pending.prevScrollTop + pending.pointerY) * pending.ratio - pending.pointerY;
+    container.scrollTo({
+      left: Math.max(0, nextScrollLeft),
+      top: Math.max(0, nextScrollTop),
+      behavior: 'instant',
+    });
+  }, [zoomLevel]);
+
+  // Support Ctrl+Wheel / trackpad pinch zoom centered on cursor
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !onZoomChange) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+
+      const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel * factor));
+      if (Math.abs(nextZoom - zoomLevel) < 0.001) return;
+
+      const rect = container.getBoundingClientRect();
+      pendingScrollAdjustRef.current = {
+        ratio: nextZoom / zoomLevel,
+        pointerX: event.clientX - rect.left,
+        pointerY: event.clientY - rect.top,
+        prevScrollLeft: container.scrollLeft,
+        prevScrollTop: container.scrollTop,
+      };
+      onZoomChange(nextZoom);
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => container.removeEventListener('wheel', handleWheel);
+  }, [zoomLevel, onZoomChange]);
 
   // Memoize page number array so observers are not recreated on every render
   const pagesToRender = useMemo(
@@ -172,13 +237,16 @@ export function PdfViewer({
         const baseSize = getPageSize(pageNum);
         const scaledWidth = baseSize.width * zoomLevel;
         const scaledHeight = baseSize.height * zoomLevel;
+        const renderWidth = baseSize.width * renderZoom;
+        const renderHeight = baseSize.height * renderZoom;
+        const displayScale = renderZoom > 0 ? zoomLevel / renderZoom : 1;
         const shouldMount = mountedPages.has(pageNum);
 
         return (
           <div
             key={pageNum}
             data-page-number={pageNum}
-            className="flex-shrink-0 flex items-center justify-center relative"
+            className="flex-shrink-0 flex items-start justify-start relative overflow-hidden"
             style={{
               width: `${Math.floor(scaledWidth)}px`,
               height: `${Math.floor(scaledHeight)}px`,
@@ -188,9 +256,10 @@ export function PdfViewer({
               <PageCanvas
                 pdfDocument={pdfDocument}
                 pageNumber={pageNum}
-                zoomLevel={zoomLevel}
-                width={scaledWidth}
-                height={scaledHeight}
+                zoomLevel={renderZoom}
+                displayScale={displayScale}
+                width={renderWidth}
+                height={renderHeight}
                 onPageDimensions={registerPageSize}
               />
             ) : (
