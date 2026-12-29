@@ -8,7 +8,7 @@ import type { LightingMode } from '../types';
 const LIGHTING_FILTERS: Record<LightingMode, string | undefined> = {
   paper: undefined,
   'off-white': 'brightness(0.96) sepia(0.06)',
-  warm: 'sepia(0.22) brightness(0.93) contrast(0.98)',
+  warm: 'sepia(0.36) saturate(1.12) brightness(0.92) contrast(0.97)',
   dark: 'invert(0.9) hue-rotate(180deg)',
 };
 

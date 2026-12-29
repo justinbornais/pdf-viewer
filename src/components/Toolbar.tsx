@@ -11,7 +11,7 @@ const LIGHTING_LABELS: Record<LightingMode, string> = {
 const LIGHTING_SWATCH: Record<LightingMode, string> = {
   paper: 'bg-white border-gray-400',
   'off-white': 'bg-[#f6f3ea] border-amber-200',
-  warm: 'bg-[#ede0c8] border-amber-400',
+  warm: 'bg-[#e6d2ad] border-amber-500',
   dark: 'bg-gray-900 border-gray-500',
 };
 
