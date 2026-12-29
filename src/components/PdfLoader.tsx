@@ -1,7 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { loadPdfFromUrl, loadPdfFromFile } from '../utils/pdfLoader';
-import { getErrorMessage } from '../utils/errors';
+import { getErrorMessage, getErrorName } from '../utils/errors';
 import { getFilenameFromUrl } from '../utils/download';
 
 interface PdfLoaderProps {
@@ -12,19 +12,43 @@ interface PdfLoaderProps {
 export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const beginLoad = () => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    return controller;
+  };
 
   const handleUrlSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!url.trim()) return;
 
+    const controller = beginLoad();
     setLoading(true);
     try {
-      const pdf = await loadPdfFromUrl(url);
+      const pdf = await loadPdfFromUrl(url, controller.signal);
+      if (controller.signal.aborted) {
+        void pdf.destroy();
+        return;
+      }
       onPdfLoad(pdf, getFilenameFromUrl(url));
     } catch (error: unknown) {
+      if (controller.signal.aborted || getErrorName(error) === 'AbortError') {
+        return;
+      }
       onError(getErrorMessage(error));
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 
@@ -34,14 +58,24 @@ export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
     e.target.value = '';
     if (!file) return;
 
+    const controller = beginLoad();
     setLoading(true);
     try {
-      const pdf = await loadPdfFromFile(file);
+      const pdf = await loadPdfFromFile(file, controller.signal);
+      if (controller.signal.aborted) {
+        void pdf.destroy();
+        return;
+      }
       onPdfLoad(pdf, file.name);
     } catch (error: unknown) {
+      if (controller.signal.aborted || getErrorName(error) === 'AbortError') {
+        return;
+      }
       onError(getErrorMessage(error));
     } finally {
-      setLoading(false);
+      if (abortControllerRef.current === controller) {
+        setLoading(false);
+      }
     }
   };
 

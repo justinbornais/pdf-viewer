@@ -1,18 +1,49 @@
 import { pdfjsLib } from '../config/pdfjs';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { getErrorMessage, getErrorName } from './errors';
 
+function attachAbortSignal(
+  loadingTask: PDFDocumentLoadingTask,
+  signal?: AbortSignal
+): () => void {
+  if (!signal) {
+    return () => {};
+  }
+
+  const onAbort = () => {
+    void loadingTask.destroy();
+  };
+
+  if (signal.aborted) {
+    onAbort();
+    return () => {};
+  }
+
+  signal.addEventListener('abort', onAbort, { once: true });
+  return () => {
+    signal.removeEventListener('abort', onAbort);
+  };
+}
+
 /**
- * Load a PDF from a URL
+ * Load a PDF from a URL, optionally cancellable via an AbortSignal.
  */
-export async function loadPdfFromUrl(url: string): Promise<PDFDocumentProxy> {
+export async function loadPdfFromUrl(
+  url: string,
+  signal?: AbortSignal
+): Promise<PDFDocumentProxy> {
+  const loadingTask = pdfjsLib.getDocument({
+    url,
+    withCredentials: false,
+  });
+  const detach = attachAbortSignal(loadingTask, signal);
+
   try {
-    const loadingTask = pdfjsLib.getDocument({
-      url,
-      withCredentials: false,
-    });
     return await loadingTask.promise;
   } catch (error: unknown) {
+    if (signal?.aborted) {
+      throw new DOMException('PDF loading aborted', 'AbortError');
+    }
     const name = getErrorName(error);
     const message = getErrorMessage(error);
     if (name === 'MissingPDFException' || message.includes('CORS')) {
@@ -21,36 +52,46 @@ export async function loadPdfFromUrl(url: string): Promise<PDFDocumentProxy> {
       );
     }
     throw new Error(`Failed to load PDF: ${message}`);
+  } finally {
+    detach();
   }
 }
 
 /**
- * Load a PDF from a File object
+ * Load a PDF from a File object using file.arrayBuffer(), optionally cancellable.
  */
-export async function loadPdfFromFile(file: File): Promise<PDFDocumentProxy> {
-  // Validate file type
+export async function loadPdfFromFile(
+  file: File,
+  signal?: AbortSignal
+): Promise<PDFDocumentProxy> {
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
     throw new Error('Invalid file type. Please select a PDF file.');
   }
 
-  return new Promise((resolve, reject) => {
-    const fileReader = new FileReader();
+  let arrayBuffer: ArrayBuffer;
+  try {
+    arrayBuffer = await file.arrayBuffer();
+  } catch {
+    throw new Error('Failed to read file');
+  }
 
-    fileReader.onload = async (e) => {
-      try {
-        const typedArray = new Uint8Array(e.target!.result as ArrayBuffer);
-        const loadingTask = pdfjsLib.getDocument(typedArray);
-        const pdf = await loadingTask.promise;
-        resolve(pdf);
-      } catch (error: unknown) {
-        reject(new Error(`Failed to load PDF: ${getErrorMessage(error)}`));
-      }
-    };
+  if (signal?.aborted) {
+    throw new DOMException('PDF loading aborted', 'AbortError');
+  }
 
-    fileReader.onerror = () => {
-      reject(new Error('Failed to read file'));
-    };
-
-    fileReader.readAsArrayBuffer(file);
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(arrayBuffer),
   });
+  const detach = attachAbortSignal(loadingTask, signal);
+
+  try {
+    return await loadingTask.promise;
+  } catch (error: unknown) {
+    if (signal?.aborted) {
+      throw new DOMException('PDF loading aborted', 'AbortError');
+    }
+    throw new Error(`Failed to load PDF: ${getErrorMessage(error)}`);
+  } finally {
+    detach();
+  }
 }

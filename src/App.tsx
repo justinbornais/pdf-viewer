@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import './config/pdfjs'; // Initialize PDF.js
 import { PdfLoader } from './components/PdfLoader';
@@ -22,9 +22,26 @@ function App() {
   const [pagesPerView, setPagesPerView] = useState(2);
   const [error, setError] = useState<string | null>(null);
   const [pageAspectRatio, setPageAspectRatio] = useState(0.707); // Default A4 ratio
+  const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
+
+  // Destroy any active PDFDocumentProxy on unmount
+  useEffect(() => {
+    return () => {
+      if (pdfDocumentRef.current) {
+        void pdfDocumentRef.current.destroy();
+        pdfDocumentRef.current = null;
+      }
+    };
+  }, []);
 
   // Handle PDF load
   const handlePdfLoad = useCallback(async (pdf: PDFDocumentProxy, filename: string = 'document.pdf') => {
+    const previous = pdfDocumentRef.current;
+    pdfDocumentRef.current = pdf;
+    if (previous && previous !== pdf) {
+      void previous.destroy();
+    }
+
     setPdfDocument(pdf);
     setPdfFilename(filename);
     setCurrentPage(1);
@@ -61,6 +78,10 @@ function App() {
 
   // Handle errors
   const handleError = useCallback((errorMessage: string) => {
+    if (pdfDocumentRef.current) {
+      void pdfDocumentRef.current.destroy();
+      pdfDocumentRef.current = null;
+    }
     setError(errorMessage);
     setPdfDocument(null);
   }, []);
