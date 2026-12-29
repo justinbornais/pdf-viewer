@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
@@ -26,39 +26,59 @@ export function PdfViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const { getPageSize, registerPageSize } = usePageDimensions(pdfDocument);
 
-  // Generate array of all page numbers to render
-  const pagesToRender = [];
-  for (let i = 1; i <= pdfDocument.numPages; i++) {
-    pagesToRender.push(i);
-  }
+  // Memoize page number array so observers are not recreated on every render
+  const pagesToRender = useMemo(
+    () => Array.from({ length: pdfDocument.numPages }, (_, idx) => idx + 1),
+    [pdfDocument.numPages]
+  );
 
-  // Set up intersection observer for page changes
+  // Set up intersection observer scoped to the scroll container with zoom-safe thresholds
   useEffect(() => {
-    if (!containerRef.current) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const visibleRatios = new Map<number, number>();
 
     const observer = new IntersectionObserver(
       (entries) => {
-        // Find the first (leftmost/topmost) intersecting page
-        const visiblePages = entries
-          .filter((entry) => entry.isIntersecting)
-          .map((entry) => ({
-            pageNum: parseInt(entry.target.getAttribute('data-page-number') || '1'),
-            target: entry.target as HTMLElement,
-          }))
-          .sort((a, b) => a.pageNum - b.pageNum);
+        for (const entry of entries) {
+          const pageNum = parseInt(entry.target.getAttribute('data-page-number') || '0', 10);
+          if (!pageNum) continue;
 
-        if (visiblePages.length > 0) {
-          onPageChange(visiblePages[0].pageNum);
+          if (entry.isIntersecting) {
+            // Use visible pixel area relative to container so zoomed pages larger than
+            // the viewport still track accurately.
+            const rect = entry.intersectionRect;
+            visibleRatios.set(pageNum, rect.width * rect.height);
+          } else {
+            visibleRatios.delete(pageNum);
+          }
         }
+
+        if (visibleRatios.size === 0) return;
+
+        let bestPage = 1;
+        let bestArea = -1;
+        for (const [pageNum, area] of visibleRatios.entries()) {
+          if (area > bestArea || (area === bestArea && pageNum < bestPage)) {
+            bestArea = area;
+            bestPage = pageNum;
+          }
+        }
+
+        onPageChange(bestPage);
       },
-      { threshold: 0.5 }
+      {
+        root: container,
+        threshold: [0, 0.1, 0.25, 0.5, 0.75, 1],
+      }
     );
 
-    const canvases = containerRef.current.querySelectorAll('[data-page-number]');
-    canvases.forEach((canvas) => observer.observe(canvas));
+    const pageElements = container.querySelectorAll('[data-page-number]');
+    pageElements.forEach((el) => observer.observe(el));
 
     return () => observer.disconnect();
-  }, [pagesToRender, onPageChange]);
+  }, [pdfDocument, pagesToRender, onPageChange]);
 
   // Handle keyboard navigation for arrow keys
   useEffect(() => {
