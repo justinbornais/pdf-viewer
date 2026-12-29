@@ -1,9 +1,20 @@
-import { useEffect, useRef } from 'react';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { useEffect, useRef, useState } from 'react';
+import { TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist';
 import { getErrorName } from '../utils/errors';
 
 const MAX_DPR = 2;
 const MAX_CANVAS_PIXELS = 16_000_000;
+
+interface LinkAnnotationRect {
+  id: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  href?: string;
+  destPage?: number;
+  title?: string;
+}
 
 interface PageCanvasProps {
   pdfDocument: PDFDocumentProxy;
@@ -13,6 +24,16 @@ interface PageCanvasProps {
   width: number;
   height: number;
   onPageDimensions?: (pageNumber: number, width: number, height: number) => void;
+  onNavigateToPage?: (pageNumber: number) => void;
+}
+
+function isSafeHref(url: string): boolean {
+  try {
+    const parsed = new URL(url, window.location.href);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
 }
 
 export function PageCanvas({
@@ -23,13 +44,18 @@ export function PageCanvas({
   width,
   height,
   onPageDimensions,
+  onNavigateToPage,
 }: PageCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
+  const [links, setLinks] = useState<LinkAnnotationRect[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     let renderTask: RenderTask | null = null;
+    let textLayer: TextLayer | null = null;
     const canvas = canvasRef.current;
+    const textLayerDiv = textLayerRef.current;
 
     const renderPage = async () => {
       if (!canvas) return;
@@ -69,6 +95,89 @@ export function PageCanvas({
         });
 
         await renderTask.promise;
+        if (cancelled) return;
+
+        // Lazily render selectable text layer after the canvas paints
+        if (textLayerDiv) {
+          textLayerDiv.replaceChildren();
+          textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
+          const textContent = await page.getTextContent();
+          if (cancelled) return;
+
+          textLayer = new TextLayer({
+            textContentSource: textContent,
+            container: textLayerDiv,
+            viewport,
+          });
+          await textLayer.render();
+          if (cancelled) return;
+        }
+
+        // Lazily extract clickable link annotations for this visible page
+        const annotations = await page.getAnnotations({ intent: 'display' });
+        if (cancelled) return;
+
+        const nextLinks: LinkAnnotationRect[] = [];
+        for (let i = 0; i < annotations.length; i++) {
+          const annot = annotations[i] as {
+            subtype?: string;
+            rect?: number[];
+            url?: string;
+            unsafeUrl?: string;
+            dest?: string | unknown[];
+            title?: string;
+          };
+          if (annot.subtype !== 'Link' || !annot.rect || annot.rect.length !== 4) {
+            continue;
+          }
+
+          const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(annot.rect);
+          const left = Math.min(x1, x2);
+          const top = Math.min(y1, y2);
+          const rectWidth = Math.abs(x2 - x1);
+          const rectHeight = Math.abs(y2 - y1);
+
+          const rawUrl = annot.url || annot.unsafeUrl;
+          if (rawUrl && isSafeHref(rawUrl)) {
+            nextLinks.push({
+              id: `${pageNumber}-link-${i}`,
+              left,
+              top,
+              width: rectWidth,
+              height: rectHeight,
+              href: rawUrl,
+              title: annot.title || rawUrl,
+            });
+          } else if (annot.dest) {
+            try {
+              const explicitDest =
+                typeof annot.dest === 'string'
+                  ? await pdfDocument.getDestination(annot.dest)
+                  : annot.dest;
+              if (cancelled) return;
+              if (Array.isArray(explicitDest) && explicitDest[0]) {
+                const pageIndex = await pdfDocument.getPageIndex(
+                  explicitDest[0] as Parameters<PDFDocumentProxy['getPageIndex']>[0]
+                );
+                if (cancelled) return;
+                nextLinks.push({
+                  id: `${pageNumber}-dest-${i}`,
+                  left,
+                  top,
+                  width: rectWidth,
+                  height: rectHeight,
+                  destPage: pageIndex + 1,
+                  title: `Go to page ${pageIndex + 1}`,
+                });
+              }
+            } catch {
+              // Ignore unresolvable internal destinations
+            }
+          }
+        }
+        if (!cancelled) {
+          setLinks(nextLinks);
+        }
       } catch (error: unknown) {
         if (cancelled || getErrorName(error) === 'RenderingCancelledException') {
           return;
@@ -77,13 +186,17 @@ export function PageCanvas({
       }
     };
 
-    renderPage();
+    void renderPage();
 
     return () => {
       cancelled = true;
       if (renderTask) {
         renderTask.cancel();
         renderTask = null;
+      }
+      if (textLayer) {
+        textLayer.cancel();
+        textLayer = null;
       }
     };
   }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions]);
@@ -99,18 +212,67 @@ export function PageCanvas({
     };
   }, []);
 
+  const scaledStyle = {
+    width: width > 0 ? `${Math.floor(width)}px` : undefined,
+    height: height > 0 ? `${Math.floor(height)}px` : undefined,
+    transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
+    transformOrigin: 'top left',
+  };
+
   return (
-    <canvas
-      ref={canvasRef}
-      className="shadow-lg block bg-white"
-      style={{
-        width: width > 0 ? `${Math.floor(width)}px` : undefined,
-        height: height > 0 ? `${Math.floor(height)}px` : undefined,
-        transform: Math.abs(displayScale - 1) > 0.001 ? `scale(${displayScale})` : undefined,
-        transformOrigin: 'top left',
-      }}
-      role="img"
-      aria-label={`PDF page ${pageNumber}`}
-    />
+    <div className="relative bg-white shadow-lg" style={scaledStyle}>
+      <canvas
+        ref={canvasRef}
+        className="block"
+        style={{
+          width: width > 0 ? `${Math.floor(width)}px` : undefined,
+          height: height > 0 ? `${Math.floor(height)}px` : undefined,
+        }}
+        role="img"
+        aria-label={`PDF page ${pageNumber}`}
+      />
+      <div ref={textLayerRef} className="pdf-text-layer" />
+      {links.length > 0 && (
+        <div className="pdf-annotation-layer">
+          {links.map((link) =>
+            link.href ? (
+              <a
+                key={link.id}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={link.title}
+                aria-label={link.title}
+                style={{
+                  left: `${link.left}px`,
+                  top: `${link.top}px`,
+                  width: `${link.width}px`,
+                  height: `${link.height}px`,
+                }}
+              />
+            ) : (
+              <a
+                key={link.id}
+                href={`#page-${link.destPage}`}
+                title={link.title}
+                aria-label={link.title}
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (link.destPage) {
+                    onNavigateToPage?.(link.destPage);
+                  }
+                }}
+                style={{
+                  left: `${link.left}px`,
+                  top: `${link.top}px`,
+                  width: `${link.width}px`,
+                  height: `${link.height}px`,
+                }}
+              />
+            )
+          )}
+        </div>
+      )}
+    </div>
   );
 }

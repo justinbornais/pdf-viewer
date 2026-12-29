@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
@@ -167,6 +167,26 @@ export function PdfViewer({
     return () => observer.disconnect();
   }, [pdfDocument, pagesToRender, onPageChange]);
 
+  const scrollToPage = useCallback(
+    (targetPage: number) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const clamped = Math.max(1, Math.min(pdfDocument.numPages, targetPage));
+      const targetElement = container.querySelector<HTMLElement>(
+        `[data-page-number="${clamped}"]`
+      );
+      if (targetElement) {
+        targetElement.scrollIntoView({
+          block: 'start',
+          inline: 'start',
+          behavior: 'instant',
+        });
+        onPageChange(clamped);
+      }
+    },
+    [pdfDocument.numPages, onPageChange]
+  );
+
   // Handle keyboard navigation
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -207,24 +227,13 @@ export function PdfViewer({
 
       if (targetPage !== null) {
         event.preventDefault();
-
-        const targetElement = container.querySelector<HTMLElement>(
-          `[data-page-number="${targetPage}"]`
-        );
-        if (targetElement) {
-          targetElement.scrollIntoView({
-            block: 'start',
-            inline: 'start',
-            behavior: 'instant',
-          });
-          onPageChange(targetPage);
-        }
+        scrollToPage(targetPage);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentPage, pagesPerView, pdfDocument.numPages, onPageChange]);
+  }, [currentPage, pagesPerView, pdfDocument.numPages, scrollToPage]);
 
   return (
     <div
@@ -263,6 +272,7 @@ export function PdfViewer({
                 width={renderWidth}
                 height={renderHeight}
                 onPageDimensions={registerPageSize}
+                onNavigateToPage={scrollToPage}
               />
             ) : (
               <div

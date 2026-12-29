@@ -70,3 +70,60 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* PDF.js text layer overlay */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.pdf-text-layer ::selection {
+  background: rgba(59, 130, 246, 0.35);
+}
+
+.pdf-text-layer mark.pdf-search-highlight {
+  background: rgba(250, 204, 21, 0.55);
+  color: transparent;
+  border-radius: 2px;
+}
+
+.pdf-text-layer mark.pdf-search-highlight-active {
+  background: rgba(249, 115, 22, 0.75);
+  color: transparent;
+  border-radius: 2px;
+}
+
+/* Clickable annotation link overlay */
+.pdf-annotation-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.pdf-annotation-layer a {
+  position: absolute;
+  pointer-events: auto;
+  display: block;
+  border-radius: 2px;
+}
+
+.pdf-annotation-layer a:hover {
+  background: rgba(59, 130, 246, 0.14);
+}
