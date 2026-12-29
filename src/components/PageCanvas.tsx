@@ -157,25 +157,27 @@ export function PageCanvas({
         await renderTask.promise;
         if (cancelled) return;
 
-        // Lazily render selectable text layer after the canvas paints
+        // Lazily render selectable text layer after the canvas paints (skip empty scanned pages)
         if (textLayerDiv) {
           textLayerDiv.replaceChildren();
-          textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
           const textContent = await page.getTextContent();
           if (cancelled) return;
 
-          textLayer = new TextLayer({
-            textContentSource: textContent,
-            container: textLayerDiv,
-            viewport,
-          });
-          await textLayer.render();
-          if (cancelled) return;
-          applySearchHighlights(
-            textLayerDiv,
-            searchStateRef.current.query,
-            searchStateRef.current.isActivePage
-          );
+          if (textContent.items.length > 0) {
+            textLayerDiv.style.setProperty('--scale-factor', String(viewport.scale));
+            textLayer = new TextLayer({
+              textContentSource: textContent,
+              container: textLayerDiv,
+              viewport,
+            });
+            await textLayer.render();
+            if (cancelled) return;
+            applySearchHighlights(
+              textLayerDiv,
+              searchStateRef.current.query,
+              searchStateRef.current.isActivePage
+            );
+          }
         }
 
         // Lazily extract clickable link annotations for this visible page
