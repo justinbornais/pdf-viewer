@@ -10,6 +10,7 @@ import { loadPdfFromUrl, loadPdfFromFile } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
 import { useResizeObserver } from './hooks/useResizeObserver';
+import { useWakeLock } from './hooks/useWakeLock';
 
 function App() {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
@@ -35,7 +36,9 @@ function App() {
   const [isToolbarVisible, setIsToolbarVisible] = useState(true);
   const [isToolbarPinned, setIsToolbarPinned] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [wakeLockEnabled, setWakeLockEnabled] = useState(false);
   const textCacheRef = useRef<Map<number, string>>(new Map());
+  useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
   const jumpIdRef = useRef(0);
 
@@ -517,6 +520,7 @@ function App() {
             totalPages={pdfDocument.numPages}
             isVisible={isToolbarVisible || isSearchOpen || isToolbarPinned}
             isFullscreen={isFullscreen}
+            wakeLockEnabled={wakeLockEnabled}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -527,6 +531,7 @@ function App() {
             onJumpToPage={handleJumpToPage}
             onScrollModeChange={setScrollMode}
             onToggleFullscreen={handleToggleFullscreen}
+            onToggleWakeLock={() => setWakeLockEnabled((prev) => !prev)}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}
