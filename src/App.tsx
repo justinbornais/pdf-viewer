@@ -16,6 +16,7 @@ function App() {
   const [pdfFilename, setPdfFilename] = useState('document.pdf');
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [fitMode, setFitMode] = useState<'page' | 'width' | 'custom'>('page');
   const [scrollMode, setScrollMode] = useState<'horizontal' | 'vertical'>('horizontal');
   const [viewportDimensions, setViewportDimensions] = useState({
     width: window.innerWidth,
@@ -69,8 +70,9 @@ function App() {
 
     // Calculate initial zoom to fit maximum viewport height
     const maxHeight = window.innerHeight - 20;
-    const initialZoom = maxHeight / viewport.height;
+    const initialZoom = Math.max(0.5, Math.min(3, maxHeight / viewport.height));
     setZoomLevel(initialZoom);
+    setFitMode('page');
 
     // Calculate initial pages per view
     const pages = calculatePagesPerView(
@@ -271,9 +273,47 @@ function App() {
     setIsSearching(false);
   }, []);
 
+  // Manual zoom changes switch fit mode to custom
+  const handleZoomChange = useCallback((nextZoom: number) => {
+    setFitMode('custom');
+    setZoomLevel(nextZoom);
+  }, []);
+
+  // Re-apply active fit mode when viewport dimensions or scroll mode change
+  useEffect(() => {
+    if (!pdfDocument || fitMode === 'custom') return;
+    let cancelled = false;
+
+    const applyFit = async () => {
+      try {
+        const page = await pdfDocument.getPage(currentPage);
+        if (cancelled) return;
+        const viewport = page.getViewport({ scale: 1 });
+        const availableWidth = Math.max(200, viewportDimensions.width - 32);
+        const availableHeight = Math.max(200, viewportDimensions.height - 32);
+        const nextZoom =
+          fitMode === 'width'
+            ? Math.max(0.5, Math.min(3, availableWidth / viewport.width))
+            : Math.max(
+                0.5,
+                Math.min(3, availableWidth / viewport.width, availableHeight / viewport.height)
+              );
+        setZoomLevel(nextZoom);
+      } catch {
+        // Ignore transient lookup errors
+      }
+    };
+
+    void applyFit();
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDocument, fitMode, currentPage, viewportDimensions.width, viewportDimensions.height, scrollMode]);
+
   // Fit current page to viewport width
   const handleFitToWidth = useCallback(async () => {
     if (!pdfDocument) return;
+    setFitMode('width');
     try {
       const page = await pdfDocument.getPage(currentPage);
       const viewport = page.getViewport({ scale: 1 });
@@ -288,6 +328,7 @@ function App() {
   // Fit current page within the viewport
   const handleFitToPage = useCallback(async () => {
     if (!pdfDocument) return;
+    setFitMode('page');
     try {
       const page = await pdfDocument.getPage(currentPage);
       const viewport = page.getViewport({ scale: 1 });
@@ -384,7 +425,7 @@ function App() {
             zoomLevel={zoomLevel}
             scrollMode={scrollMode}
             onPageChange={setCurrentPage}
-            onZoomChange={setZoomLevel}
+            onZoomChange={handleZoomChange}
             jumpRequest={jumpRequest}
             searchQuery={isSearchOpen ? searchQuery : ''}
             activeSearchPage={
@@ -410,7 +451,7 @@ function App() {
             scrollMode={scrollMode}
             currentPage={currentPage}
             totalPages={pdfDocument.numPages}
-            onZoomChange={setZoomLevel}
+            onZoomChange={handleZoomChange}
             onFitToPage={handleFitToPage}
             onFitToWidth={handleFitToWidth}
             onJumpToPage={handleJumpToPage}
