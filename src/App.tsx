@@ -7,6 +7,7 @@ import { Toolbar } from './components/Toolbar';
 import { calculatePagesPerView } from './utils/layout';
 import { loadPdfFromUrl } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
+import { getErrorMessage, getErrorName } from './utils/errors';
 import { useResizeObserver } from './hooks/useResizeObserver';
 
 function App() {
@@ -98,17 +99,36 @@ function App() {
 
   useResizeObserver(handleResize);
 
-  // Load PDF from URL parameter on mount
+  // Load PDF from URL parameter on mount (URLSearchParams.get already decodes once)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const pdfUrl = params.get('pdf');
-    
-    if (pdfUrl && !pdfDocument) {
-      const decodedUrl = decodeURIComponent(pdfUrl);
-      loadPdfFromUrl(decodedUrl)
-        .then((pdf) => handlePdfLoad(pdf, getFilenameFromUrl(decodedUrl)))
-        .catch((err) => handleError(err.message));
-    }
+    if (!pdfUrl) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    loadPdfFromUrl(pdfUrl, controller.signal)
+      .then((pdf) => {
+        if (cancelled || controller.signal.aborted) {
+          void pdf.destroy();
+          return;
+        }
+        return handlePdfLoad(pdf, getFilenameFromUrl(pdfUrl));
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted || getErrorName(err) === 'AbortError') {
+          return;
+        }
+        handleError(getErrorMessage(err));
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+    // Run only on initial mount; handlePdfLoad/handleError are stable callbacks
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Handle download
