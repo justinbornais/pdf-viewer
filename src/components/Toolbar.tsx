@@ -5,11 +5,15 @@ interface ToolbarProps {
   scrollMode: 'horizontal' | 'vertical';
   currentPage: number;
   totalPages: number;
+  isVisible: boolean;
+  isFullscreen: boolean;
+  onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
   onFitToWidth: () => void;
   onJumpToPage: (page: number) => void;
   onScrollModeChange: (mode: 'horizontal' | 'vertical') => void;
+  onToggleFullscreen: () => void;
   onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -20,11 +24,15 @@ export function Toolbar({
   scrollMode,
   currentPage,
   totalPages,
+  isVisible,
+  isFullscreen,
+  onInteractionChange,
   onZoomChange,
   onFitToPage,
   onFitToWidth,
   onJumpToPage,
   onScrollModeChange,
+  onToggleFullscreen,
   onToggleSearch,
   onDownload,
   onClose,
@@ -51,7 +59,19 @@ export function Toolbar({
   };
 
   return (
-    <div className="fixed bottom-6 right-6 bg-gray-800/95 backdrop-blur-sm rounded-lg shadow-2xl p-2 flex items-center gap-1 z-50 border border-gray-700/60">
+    <div
+      data-toolbar
+      data-visible={isVisible ? 'true' : 'false'}
+      onPointerEnter={() => onInteractionChange?.(true)}
+      onPointerLeave={() => onInteractionChange?.(false)}
+      onFocusCapture={() => onInteractionChange?.(true)}
+      onBlurCapture={() => onInteractionChange?.(false)}
+      className={`fixed bottom-6 right-6 bg-gray-800/95 backdrop-blur-sm rounded-lg shadow-2xl p-2 flex items-center gap-1 z-50 border border-gray-700/60 transition-all duration-300 ${
+        isVisible
+          ? 'opacity-100 translate-y-0 pointer-events-auto'
+          : 'opacity-0 translate-y-3 pointer-events-none'
+      }`}
+    >
       <button
         onClick={handleZoomOut}
         aria-label="Zoom out"
@@ -130,6 +150,26 @@ export function Toolbar({
         ) : (
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12M8 12h12m-12 5h12M3 7h.01M3 12h.01M3 17h.01" />
+          </svg>
+        )}
+      </button>
+
+      <button
+        onClick={onToggleFullscreen}
+        aria-label="Toggle fullscreen"
+        aria-pressed={isFullscreen}
+        className={`p-2 hover:bg-gray-700 rounded-lg cursor-pointer ${
+          isFullscreen ? 'text-blue-400' : 'text-white'
+        }`}
+        title={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+      >
+        {isFullscreen ? (
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 9V4m0 5H4m11 0V4m0 5h5M9 15v5m0-5H4m11 0v5m0-5h5" />
+          </svg>
+        ) : (
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5" />
           </svg>
         )}
       </button>

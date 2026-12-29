@@ -32,6 +32,9 @@ function App() {
   const [searchMatches, setSearchMatches] = useState<number[]>([]);
   const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
   const [isSearching, setIsSearching] = useState(false);
+  const [isToolbarVisible, setIsToolbarVisible] = useState(true);
+  const [isToolbarPinned, setIsToolbarPinned] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
   const jumpIdRef = useRef(0);
@@ -178,7 +181,54 @@ function App() {
     setJumpRequest({ page, id: jumpIdRef.current });
   }, []);
 
-  // Toggle search bar with Ctrl+F / Cmd+F while a PDF is open
+  // Track browser fullscreen state
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  }, []);
+
+  // Auto-hide toolbar after 2.5s of pointer inactivity while reading
+  useEffect(() => {
+    if (!pdfDocument || isSearchOpen || isToolbarPinned) {
+      return;
+    }
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleHide = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        setIsToolbarVisible(false);
+      }, 2500);
+    };
+
+    const reveal = () => {
+      setIsToolbarVisible(true);
+      scheduleHide();
+    };
+
+    scheduleHide();
+    window.addEventListener('pointermove', reveal, { passive: true });
+    window.addEventListener('touchstart', reveal, { passive: true });
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('pointermove', reveal);
+      window.removeEventListener('touchstart', reveal);
+    };
+  }, [pdfDocument, isSearchOpen, isToolbarPinned]);
+
+  // Toggle search bar with Ctrl+F / Cmd+F and fullscreen with F while a PDF is open
   useEffect(() => {
     if (!pdfDocument) return;
 
@@ -186,12 +236,26 @@ function App() {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         setIsSearchOpen(true);
+        setIsToolbarVisible(true);
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      const inInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (!inInput && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        handleToggleFullscreen();
       }
     };
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [pdfDocument]);
+  }, [pdfDocument, handleToggleFullscreen]);
 
   // Lazily extract & cache per-page text and compute search matches
   useEffect(() => {
@@ -451,11 +515,18 @@ function App() {
             scrollMode={scrollMode}
             currentPage={currentPage}
             totalPages={pdfDocument.numPages}
+            isVisible={isToolbarVisible || isSearchOpen || isToolbarPinned}
+            isFullscreen={isFullscreen}
+            onInteractionChange={(active) => {
+              setIsToolbarPinned(active);
+              if (active) setIsToolbarVisible(true);
+            }}
             onZoomChange={handleZoomChange}
             onFitToPage={handleFitToPage}
             onFitToWidth={handleFitToWidth}
             onJumpToPage={handleJumpToPage}
             onScrollModeChange={setScrollMode}
+            onToggleFullscreen={handleToggleFullscreen}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}
