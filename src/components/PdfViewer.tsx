@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
+import { useIdlePrefetch } from '../hooks/useIdlePrefetch';
 import { getVisiblePageRange } from '../utils/pagination';
 
 const RENDER_BUFFER_PAGES = 2;
@@ -32,7 +33,8 @@ export function PdfViewer({
 }: PdfViewerProps) {
   void _viewportDimensions;
   const containerRef = useRef<HTMLDivElement>(null);
-  const { getPageSize, registerPageSize } = usePageDimensions(pdfDocument);
+  const { getPageSize, registerPageSize, ensurePageSize } = usePageDimensions(pdfDocument);
+  useIdlePrefetch(pdfDocument, currentPage, ensurePageSize);
   const [renderZoom, setRenderZoom] = useState(zoomLevel);
   const pendingScrollAdjustRef = useRef<{
     ratio: number;
