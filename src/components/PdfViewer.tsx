@@ -79,33 +79,42 @@ export function PdfViewer({
     });
   }, [zoomLevel]);
 
-  // Support Ctrl+Wheel / trackpad pinch zoom centered on cursor
+  // Support Ctrl+Wheel / trackpad pinch zoom centered on cursor,
+  // and translate vertical wheel scrolling to horizontal scrolling in horizontal mode.
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !onZoomChange) return;
+    if (!container) return;
 
     const handleWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        if (!onZoomChange) return;
+        event.preventDefault();
 
-      const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
-      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel * factor));
-      if (Math.abs(nextZoom - zoomLevel) < 0.001) return;
+        const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoomLevel * factor));
+        if (Math.abs(nextZoom - zoomLevel) < 0.001) return;
 
-      const rect = container.getBoundingClientRect();
-      pendingScrollAdjustRef.current = {
-        ratio: nextZoom / zoomLevel,
-        pointerX: event.clientX - rect.left,
-        pointerY: event.clientY - rect.top,
-        prevScrollLeft: container.scrollLeft,
-        prevScrollTop: container.scrollTop,
-      };
-      onZoomChange(nextZoom);
+        const rect = container.getBoundingClientRect();
+        pendingScrollAdjustRef.current = {
+          ratio: nextZoom / zoomLevel,
+          pointerX: event.clientX - rect.left,
+          pointerY: event.clientY - rect.top,
+          prevScrollLeft: container.scrollLeft,
+          prevScrollTop: container.scrollTop,
+        };
+        onZoomChange(nextZoom);
+        return;
+      }
+
+      if (scrollMode === 'horizontal' && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        container.scrollLeft += event.deltaY;
+      }
     };
 
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
-  }, [zoomLevel, onZoomChange]);
+  }, [zoomLevel, onZoomChange, scrollMode]);
 
   // Memoize page number array so observers are not recreated on every render
   const pagesToRender = useMemo(
