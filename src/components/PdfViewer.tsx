@@ -46,7 +46,12 @@ export function PdfViewer({
   const containerRef = useRef<HTMLDivElement>(null);
   const { getPageSize, registerPageSize, ensurePageSize } = usePageDimensions(pdfDocument);
   useIdlePrefetch(pdfDocument, currentPage, ensurePageSize);
-  const [renderZoom, setRenderZoom] = useState(zoomLevel);
+  const [debouncedZoom, setDebouncedZoom] = useState<{ doc: PDFDocumentProxy; zoom: number }>(() => ({
+    doc: pdfDocument,
+    zoom: zoomLevel,
+  }));
+  // Immediately sync renderZoom when switching documents to avoid a 150ms scale snap
+  const renderZoom = debouncedZoom.doc === pdfDocument ? debouncedZoom.zoom : zoomLevel;
   const pendingScrollAdjustRef = useRef<{
     ratio: number;
     pointerX: number;
@@ -58,10 +63,10 @@ export function PdfViewer({
   // Debounce crisp PDF.js re-rendering while CSS transform handles smooth 60fps zoom
   useEffect(() => {
     const timer = setTimeout(() => {
-      setRenderZoom(zoomLevel);
+      setDebouncedZoom({ doc: pdfDocument, zoom: zoomLevel });
     }, ZOOM_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [zoomLevel]);
+  }, [pdfDocument, zoomLevel]);
 
   // Apply cursor-anchored scroll adjustment after zoom updates
   useEffect(() => {
