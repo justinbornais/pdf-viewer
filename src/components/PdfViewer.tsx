@@ -80,43 +80,56 @@ export function PdfViewer({
     return () => observer.disconnect();
   }, [pdfDocument, pagesToRender, onPageChange]);
 
-  // Handle keyboard navigation for arrow keys
+  // Handle keyboard navigation
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!containerRef.current) return;
+      const container = containerRef.current;
+      if (!container) return;
 
-      let targetPage: number | null = null;
-      const pageAdvance = Math.min(pagesPerView, 1);
-
-      // Arrow keys: Left/Up = previous page (decrement), Right/Down = next page (increment)
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-        targetPage = Math.max(currentPage - pageAdvance, 1);
-      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-        targetPage = Math.min(currentPage + pageAdvance, pdfDocument.numPages);
+      // Ignore keystrokes when typing in inputs or using system shortcuts
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.altKey || event.metaKey || event.ctrlKey) {
+        return;
       }
 
-      console.log(`Key pressed: ${event.key}, target page: ${targetPage}, current page: ${currentPage}, pages per view: ${pagesPerView}`);
+      let targetPage: number | null = null;
+      const spreadStep = Math.max(1, pagesPerView);
+
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        targetPage = Math.max(currentPage - 1, 1);
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        targetPage = Math.min(currentPage + 1, pdfDocument.numPages);
+      } else if (event.key === 'PageUp') {
+        targetPage = Math.max(currentPage - spreadStep, 1);
+      } else if (event.key === 'PageDown') {
+        targetPage = Math.min(currentPage + spreadStep, pdfDocument.numPages);
+      } else if (event.key === 'Home') {
+        targetPage = 1;
+      } else if (event.key === 'End') {
+        targetPage = pdfDocument.numPages;
+      }
 
       if (targetPage !== null) {
         event.preventDefault();
-        
-        // Find the target page element
-        const targetElement = containerRef.current.querySelector(`[data-page-number="${targetPage}"]`);
-        if (targetElement) {
-          // Temporarily disable smooth scrolling for instant navigation
-          const container = containerRef.current;
-          const originalScrollBehavior = container.style.scrollBehavior;
-          container.style.scrollBehavior = 'auto';
-          
-          // Scroll to the target page instantly
-          targetElement.scrollIntoView({ block: 'start', inline: 'start' });
-          
-          // Restore smooth scrolling after a brief delay
-          setTimeout(() => {
-            container.style.scrollBehavior = originalScrollBehavior;
-          }, 0);
 
-          // Update current page
+        const targetElement = container.querySelector<HTMLElement>(
+          `[data-page-number="${targetPage}"]`
+        );
+        if (targetElement) {
+          targetElement.scrollIntoView({
+            block: 'start',
+            inline: 'start',
+            behavior: 'instant',
+          });
           onPageChange(targetPage);
         }
       }
