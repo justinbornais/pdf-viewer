@@ -6,11 +6,12 @@ import { PdfViewer } from './components/PdfViewer';
 import { Toolbar } from './components/Toolbar';
 import { calculatePagesPerView } from './utils/layout';
 import { loadPdfFromUrl } from './utils/pdfLoader';
-import { downloadPdf } from './utils/download';
+import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { useResizeObserver } from './hooks/useResizeObserver';
 
 function App() {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
+  const [pdfFilename, setPdfFilename] = useState('document.pdf');
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [scrollMode, setScrollMode] = useState<'horizontal' | 'vertical'>('horizontal');
@@ -23,8 +24,9 @@ function App() {
   const [pageAspectRatio, setPageAspectRatio] = useState(0.707); // Default A4 ratio
 
   // Handle PDF load
-  const handlePdfLoad = useCallback(async (pdf: PDFDocumentProxy) => {
+  const handlePdfLoad = useCallback(async (pdf: PDFDocumentProxy, filename: string = 'document.pdf') => {
     setPdfDocument(pdf);
+    setPdfFilename(filename);
     setCurrentPage(1);
     setError(null);
 
@@ -83,7 +85,7 @@ function App() {
     if (pdfUrl && !pdfDocument) {
       const decodedUrl = decodeURIComponent(pdfUrl);
       loadPdfFromUrl(decodedUrl)
-        .then(handlePdfLoad)
+        .then((pdf) => handlePdfLoad(pdf, getFilenameFromUrl(decodedUrl)))
         .catch((err) => handleError(err.message));
     }
   }, []);
@@ -91,11 +93,11 @@ function App() {
   // Handle download
   const handleDownload = useCallback(() => {
     if (pdfDocument) {
-      downloadPdf(pdfDocument).catch((err) => {
+      downloadPdf(pdfDocument, pdfFilename).catch((err) => {
         setError(`Download failed: ${err.message}`);
       });
     }
-  }, [pdfDocument]);
+  }, [pdfDocument, pdfFilename]);
 
   return (
     <div 

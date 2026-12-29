@@ -1,9 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { loadPdfFromUrl, loadPdfFromFile } from '../utils/pdfLoader';
+import { getErrorMessage } from '../utils/errors';
+import { getFilenameFromUrl } from '../utils/download';
 
 interface PdfLoaderProps {
-  onPdfLoad: (pdf: PDFDocumentProxy) => void;
+  onPdfLoad: (pdf: PDFDocumentProxy, filename?: string) => void;
   onError: (error: string) => void;
 }
 
@@ -18,9 +20,9 @@ export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
     setLoading(true);
     try {
       const pdf = await loadPdfFromUrl(url);
-      onPdfLoad(pdf);
-    } catch (error: any) {
-      onError(error.message);
+      onPdfLoad(pdf, getFilenameFromUrl(url));
+    } catch (error: unknown) {
+      onError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -28,14 +30,16 @@ export function PdfLoader({ onPdfLoad, onError }: PdfLoaderProps) {
 
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Reset input value so re-selecting the same file still fires onChange
+    e.target.value = '';
     if (!file) return;
 
     setLoading(true);
     try {
       const pdf = await loadPdfFromFile(file);
-      onPdfLoad(pdf);
-    } catch (error: any) {
-      onError(error.message);
+      onPdfLoad(pdf, file.name);
+    } catch (error: unknown) {
+      onError(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
