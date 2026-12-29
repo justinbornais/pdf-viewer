@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { LightingMode } from '../types';
 
 const LIGHTING_LABELS: Record<LightingMode, string> = {
@@ -74,6 +74,33 @@ export function Toolbar({
 }: ToolbarProps) {
   const [pageInput, setPageInput] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!optionsOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        optionsContainerRef.current &&
+        !optionsContainerRef.current.contains(event.target as Node)
+      ) {
+        setOptionsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOptionsOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [optionsOpen]);
   const handleZoomIn = () => onZoomChange(Math.min(3, zoomLevel + 0.2));
   const handleZoomOut = () => onZoomChange(Math.max(0.5, zoomLevel - 0.2));
   const toggleScrollMode = () =>
@@ -221,7 +248,7 @@ export function Toolbar({
         )}
       </button>
 
-      <div className="relative">
+      <div ref={optionsContainerRef} className="relative">
         <button
           onClick={() => setOptionsOpen((prev) => !prev)}
           aria-label="Sheet music view options"
