@@ -19,6 +19,7 @@ export interface PageDimensions {
 }
 
 export type LightingMode = 'paper' | 'off-white' | 'warm' | 'dark';
+export type FitMode = 'width' | 'page' | 'two-pages' | 'three-pages' | 'custom';
 
 export interface VisiblePageRange {
   start: number;

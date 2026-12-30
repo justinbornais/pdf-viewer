@@ -11,24 +11,28 @@ import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
 import { useResizeObserver } from './hooks/useResizeObserver';
 import { useWakeLock } from './hooks/useWakeLock';
-import type { LightingMode } from './types';
+import type { FitMode, LightingMode } from './types';
 
 const LIGHTING_ORDER: LightingMode[] = ['paper', 'off-white', 'warm', 'dark'];
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 3;
 const CONTAINER_PADDING = 20; // Matches p-2.5 (10px * 2) in PdfViewer
+const PAGE_GAP = 4; // Matches gap-1 (4px) in PdfViewer
 
-function computeFitToPageZoom(
+function computeFitToPagesZoom(
   pageWidth: number,
   pageHeight: number,
   viewportWidth: number,
-  viewportHeight: number
+  viewportHeight: number,
+  pageCount: number = 1
 ): number {
-  const availableWidth = Math.max(100, viewportWidth - CONTAINER_PADDING);
+  const count = Math.max(1, pageCount);
+  const totalGaps = PAGE_GAP * (count - 1);
+  const availableWidth = Math.max(100, viewportWidth - CONTAINER_PADDING - totalGaps);
   const availableHeight = Math.max(100, viewportHeight - CONTAINER_PADDING);
   return Math.max(
     MIN_ZOOM,
-    Math.min(MAX_ZOOM, availableWidth / pageWidth, availableHeight / pageHeight)
+    Math.min(MAX_ZOOM, availableWidth / (pageWidth * count), availableHeight / pageHeight)
   );
 }
 
@@ -37,12 +41,19 @@ function computeFitToWidthZoom(pageWidth: number, viewportWidth: number): number
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, availableWidth / pageWidth));
 }
 
+function getTargetPageCount(fitMode: FitMode): number | null {
+  if (fitMode === 'page') return 1;
+  if (fitMode === 'two-pages') return 2;
+  if (fitMode === 'three-pages') return 3;
+  return null;
+}
+
 function App() {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [pdfFilename, setPdfFilename] = useState('document.pdf');
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [fitMode, setFitMode] = useState<'page' | 'width' | 'custom'>('page');
+  const [fitMode, setFitMode] = useState<FitMode>('page');
   const [scrollMode, setScrollMode] = useState<'horizontal' | 'vertical'>('horizontal');
   const [viewportDimensions, setViewportDimensions] = useState({
     width: window.innerWidth,
@@ -104,11 +115,12 @@ function App() {
     setPageAspectRatio(aspectRatio);
 
     // Calculate initial zoom to fit 100% of the page within the viewport (portrait or landscape)
-    const initialZoom = computeFitToPageZoom(
+    const initialZoom = computeFitToPagesZoom(
       viewport.width,
       viewport.height,
       window.innerWidth,
-      window.innerHeight
+      window.innerHeight,
+      1
     );
     setZoomLevel(initialZoom);
     setFitMode('page');
@@ -396,14 +408,16 @@ function App() {
         const page = await pdfDocument.getPage(currentPage);
         if (cancelled) return;
         const viewport = page.getViewport({ scale: 1 });
+        const pageCount = getTargetPageCount(fitMode);
         const nextZoom =
           fitMode === 'width'
             ? computeFitToWidthZoom(viewport.width, viewportDimensions.width)
-            : computeFitToPageZoom(
+            : computeFitToPagesZoom(
                 viewport.width,
                 viewport.height,
                 viewportDimensions.width,
-                viewportDimensions.height
+                viewportDimensions.height,
+                pageCount ?? 1
               );
         setZoomLevel(nextZoom);
       } catch {
@@ -430,25 +444,36 @@ function App() {
     }
   }, [pdfDocument, currentPage, viewportDimensions.width]);
 
-  // Fit 100% of the current page within the viewport (portrait or landscape)
-  const handleFitToPage = useCallback(async () => {
-    if (!pdfDocument) return;
-    setFitMode('page');
-    try {
-      const page = await pdfDocument.getPage(currentPage);
-      const viewport = page.getViewport({ scale: 1 });
-      setZoomLevel(
-        computeFitToPageZoom(
-          viewport.width,
-          viewport.height,
-          viewportDimensions.width,
-          viewportDimensions.height
-        )
-      );
-    } catch {
-      // Ignore transient page lookup errors
-    }
-  }, [pdfDocument, currentPage, viewportDimensions.width, viewportDimensions.height]);
+  // Fit 1, 2, or 3 pages side-by-side completely within the viewport
+  const handleFitToPages = useCallback(
+    async (count: 1 | 2 | 3) => {
+      if (!pdfDocument) return;
+      const mode: FitMode = count === 1 ? 'page' : count === 2 ? 'two-pages' : 'three-pages';
+      setFitMode(mode);
+      if (count > 1 && scrollMode !== 'horizontal') {
+        setScrollMode('horizontal');
+      }
+      try {
+        const page = await pdfDocument.getPage(currentPage);
+        const viewport = page.getViewport({ scale: 1 });
+        setZoomLevel(
+          computeFitToPagesZoom(
+            viewport.width,
+            viewport.height,
+            viewportDimensions.width,
+            viewportDimensions.height,
+            count
+          )
+        );
+      } catch {
+        // Ignore transient page lookup errors
+      }
+    },
+    [pdfDocument, currentPage, scrollMode, viewportDimensions.width, viewportDimensions.height]
+  );
+
+  const effectivePagesPerView =
+    fitMode === 'two-pages' ? 2 : fitMode === 'three-pages' ? 3 : pagesPerView;
 
   // Support dropping a PDF anywhere on the viewer to open it
   const handleAppDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
@@ -526,7 +551,7 @@ function App() {
         <>
           <PdfViewer
             pdfDocument={pdfDocument}
-            pagesPerView={pagesPerView}
+            pagesPerView={effectivePagesPerView}
             currentPage={currentPage}
             zoomLevel={zoomLevel}
             scrollMode={scrollMode}
@@ -574,7 +599,9 @@ function App() {
               if (active) setIsToolbarVisible(true);
             }}
             onZoomChange={handleZoomChange}
-            onFitToPage={handleFitToPage}
+            onFitToPage={() => void handleFitToPages(1)}
+            onFitToTwoPages={() => void handleFitToPages(2)}
+            onFitToThreePages={() => void handleFitToPages(3)}
             onFitToWidth={handleFitToWidth}
             onJumpToPage={handleJumpToPage}
             onScrollModeChange={setScrollMode}

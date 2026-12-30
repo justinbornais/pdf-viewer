@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { LightingMode } from '../types';
+import type { FitMode, LightingMode } from '../types';
 
 const LIGHTING_LABELS: Record<LightingMode, string> = {
   paper: 'Paper',
@@ -17,7 +17,7 @@ const LIGHTING_SWATCH: Record<LightingMode, string> = {
 
 interface ToolbarProps {
   zoomLevel: number;
-  fitMode: 'page' | 'width' | 'custom';
+  fitMode: FitMode;
   scrollMode: 'horizontal' | 'vertical';
   currentPage: number;
   totalPages: number;
@@ -31,6 +31,8 @@ interface ToolbarProps {
   onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
+  onFitToTwoPages: () => void;
+  onFitToThreePages: () => void;
   onFitToWidth: () => void;
   onJumpToPage: (page: number) => void;
   onScrollModeChange: (mode: 'horizontal' | 'vertical') => void;
@@ -61,6 +63,8 @@ export function Toolbar({
   onInteractionChange,
   onZoomChange,
   onFitToPage,
+  onFitToTwoPages,
+  onFitToThreePages,
   onFitToWidth,
   onJumpToPage,
   onScrollModeChange,
@@ -182,9 +186,33 @@ export function Toolbar({
         className={`px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg cursor-pointer ${
           fitMode === 'page' ? 'bg-blue-500/20 text-blue-300' : 'text-gray-200'
         }`}
-        title="Fit to Page (100% of whole page)"
+        title="Fit to 1 Page (100% of whole page)"
       >
-        Page
+        1P
+      </button>
+
+      <button
+        onClick={onFitToTwoPages}
+        aria-label="Fit to two pages"
+        aria-pressed={fitMode === 'two-pages'}
+        className={`px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg cursor-pointer ${
+          fitMode === 'two-pages' ? 'bg-blue-500/20 text-blue-300' : 'text-gray-200'
+        }`}
+        title="Fit to 2 Pages side-by-side"
+      >
+        2P
+      </button>
+
+      <button
+        onClick={onFitToThreePages}
+        aria-label="Fit to three pages"
+        aria-pressed={fitMode === 'three-pages'}
+        className={`px-2 py-1.5 text-xs font-medium hover:bg-gray-700 rounded-lg cursor-pointer ${
+          fitMode === 'three-pages' ? 'bg-blue-500/20 text-blue-300' : 'text-gray-200'
+        }`}
+        title="Fit to 3 Pages side-by-side"
+      >
+        3P
       </button>
 
       <div className="w-px h-6 bg-gray-700 mx-1" />
