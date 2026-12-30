@@ -29,6 +29,7 @@ interface ToolbarProps {
   rollingTurn: boolean;
   smartCrop: boolean;
   edgeTapZones: boolean;
+  rotation: number;
   onInteractionChange?: (active: boolean) => void;
   onZoomChange: (zoom: number) => void;
   onFitToPage: () => void;
@@ -44,6 +45,7 @@ interface ToolbarProps {
   onToggleRollingTurn: () => void;
   onToggleSmartCrop: () => void;
   onToggleEdgeTapZones: () => void;
+  onRotate: () => void;
   onToggleSearch: () => void;
   onDownload: () => void;
   onClose: () => void;
@@ -63,6 +65,7 @@ export function Toolbar({
   rollingTurn,
   smartCrop,
   edgeTapZones,
+  rotation,
   onInteractionChange,
   onZoomChange,
   onFitToPage,
@@ -78,6 +81,7 @@ export function Toolbar({
   onToggleRollingTurn,
   onToggleSmartCrop,
   onToggleEdgeTapZones,
+  onRotate,
   onToggleSearch,
   onDownload,
   onClose,
@@ -295,7 +299,9 @@ export function Toolbar({
           aria-expanded={optionsOpen}
           title="View Options"
           className={`p-2 hover:bg-gray-700 rounded-lg cursor-pointer ${
-            optionsOpen || coverOffset || rollingTurn || smartCrop || edgeTapZones ? 'text-blue-400' : 'text-gray-300'
+            optionsOpen || coverOffset || rollingTurn || smartCrop || edgeTapZones || rotation !== 0
+              ? 'text-blue-400'
+              : 'text-gray-300'
           }`}
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -345,6 +351,16 @@ export function Toolbar({
                 className="accent-blue-500 cursor-pointer"
               />
             </label>
+            <div className="h-px bg-gray-700/70 my-1" />
+            <button
+              type="button"
+              onClick={onRotate}
+              aria-label="Rotate pages 90 degrees"
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-gray-700/60 text-xs text-gray-200 cursor-pointer"
+            >
+              <span>Rotate 90° (R)</span>
+              <span className="text-gray-400 tabular-nums">{rotation}°</span>
+            </button>
           </div>
         )}
       </div>

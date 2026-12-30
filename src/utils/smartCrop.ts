@@ -74,10 +74,12 @@ export function clampCropBox(box: CropBox): CropBox {
  */
 export async function detectPageCropBox(
   page: PDFPageProxy,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  rotation: number = 0
 ): Promise<CropBox> {
   if (signal?.aborted) return EMPTY_CROP_BOX;
-  const viewport = page.getViewport({ scale: 0.35 });
+  const effectiveRotation = (page.rotate + rotation) % 360;
+  const viewport = page.getViewport({ scale: 0.35, rotation: effectiveRotation });
   const width = Math.max(1, Math.floor(viewport.width));
   const height = Math.max(1, Math.floor(viewport.height));
 

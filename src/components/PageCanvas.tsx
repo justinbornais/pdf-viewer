@@ -31,6 +31,7 @@ interface PageCanvasProps {
   pageNumber: number;
   zoomLevel: number;
   displayScale?: number;
+  rotation?: number;
   lightingMode?: LightingMode;
   smartCrop?: boolean;
   cropBox?: CropBox;
@@ -105,6 +106,7 @@ export function PageCanvas({
   pageNumber,
   zoomLevel,
   displayScale = 1,
+  rotation = 0,
   lightingMode = 'paper',
   smartCrop = false,
   cropBox,
@@ -161,12 +163,13 @@ export function PageCanvas({
         const page = await pdfDocument.getPage(pageNumber);
         if (cancelled) return;
 
-        const baseViewport = page.getViewport({ scale: 1 });
+        const effectiveRotation = (page.rotate + rotation) % 360;
+        const baseViewport = page.getViewport({ scale: 1, rotation: effectiveRotation });
         onPageDimensions?.(pageNumber, baseViewport.width, baseViewport.height);
 
         let activeCrop = cropBoxRef.current;
         if (smartCrop && onCropDetected && !activeCrop) {
-          const detected = await detectPageCropBox(page, abortController.signal);
+          const detected = await detectPageCropBox(page, abortController.signal, rotation);
           if (cancelled) return;
           cropBoxRef.current = detected;
           onCropDetected(pageNumber, detected);
@@ -177,7 +180,10 @@ export function PageCanvas({
           ? computeContentFitTransform(activeCrop, baseViewport.width * zoomLevel, baseViewport.height * zoomLevel)
           : { contentScale: 1, offsetX: 0, offsetY: 0 };
 
-        const viewport = page.getViewport({ scale: zoomLevel * fitTransform.contentScale });
+        const viewport = page.getViewport({
+          scale: zoomLevel * fitTransform.contentScale,
+          rotation: effectiveRotation,
+        });
         const visibleCtx = canvas.getContext('2d');
         if (!visibleCtx || cancelled) return;
 
@@ -339,7 +345,7 @@ export function PageCanvas({
         textLayer = null;
       }
     };
-  }, [pdfDocument, pageNumber, zoomLevel, onPageDimensions, smartCrop, onCropDetected]);
+  }, [pdfDocument, pageNumber, zoomLevel, rotation, onPageDimensions, smartCrop, onCropDetected]);
 
   // Explicitly release GPU/CPU bitmap backing memory when unmounted
   useEffect(() => {

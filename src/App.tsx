@@ -85,6 +85,7 @@ function App() {
   const [rollingTurn, setRollingTurn] = useState(initialPrefs.rollingTurn);
   const [smartCrop, setSmartCrop] = useState(initialPrefs.smartCrop);
   const [edgeTapZones, setEdgeTapZones] = useState(initialPrefs.edgeTapZones);
+  const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
@@ -143,6 +144,7 @@ function App() {
     setPdfDocument(pdf);
     setPdfFilename(filename);
     setCurrentPage(savedPage);
+    setRotation(0);
     fitReferencePageRef.current = 1;
     setError(null);
     textCacheRef.current.clear();
@@ -266,6 +268,7 @@ function App() {
     setPdfDocument(null);
     setPdfFilename('document.pdf');
     setCurrentPage(1);
+    setRotation(0);
     setError(null);
     setIsSearchOpen(false);
     setSearchQuery('');
@@ -285,6 +288,10 @@ function App() {
       const idx = LIGHTING_ORDER.indexOf(prev);
       return LIGHTING_ORDER[(idx + 1) % LIGHTING_ORDER.length];
     });
+  }, []);
+
+  const handleRotate = useCallback(() => {
+    setRotation((prev) => ((prev + 90) % 360) as 0 | 90 | 180 | 270);
   }, []);
 
   // Track browser fullscreen state
@@ -353,15 +360,21 @@ function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-      if (!inInput && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault();
-        handleToggleFullscreen();
+      if (!inInput && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const lower = event.key.toLowerCase();
+        if (lower === 'f') {
+          event.preventDefault();
+          handleToggleFullscreen();
+        } else if (lower === 'r') {
+          event.preventDefault();
+          handleRotate();
+        }
       }
     };
 
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [pdfDocument, handleToggleFullscreen]);
+  }, [pdfDocument, handleToggleFullscreen, handleRotate]);
 
   // Lazily extract & cache per-page text and compute search matches
   useEffect(() => {
@@ -460,7 +473,7 @@ function App() {
         const refPage = Math.max(1, Math.min(pdfDocument.numPages, fitReferencePageRef.current));
         const page = await pdfDocument.getPage(refPage);
         if (cancelled) return;
-        const viewport = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
         const pageCount = getTargetPageCount(fitMode);
         const nextZoom =
           fitMode === 'width'
@@ -482,7 +495,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [pdfDocument, fitMode, viewportDimensions.width, viewportDimensions.height, scrollMode]);
+  }, [pdfDocument, fitMode, rotation, viewportDimensions.width, viewportDimensions.height, scrollMode]);
 
   // Fit current page to viewport width
   const handleFitToWidth = useCallback(async () => {
@@ -491,13 +504,13 @@ function App() {
     setFitMode('width');
     try {
       const page = await pdfDocument.getPage(currentPage);
-      const viewport = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
       setZoomLevel(computeFitToWidthZoom(viewport.width, viewportDimensions.width));
       window.requestAnimationFrame(() => handleJumpToPage(currentPage));
     } catch {
       // Ignore transient page lookup errors
     }
-  }, [pdfDocument, currentPage, viewportDimensions.width, handleJumpToPage]);
+  }, [pdfDocument, currentPage, rotation, viewportDimensions.width, handleJumpToPage]);
 
   // Fit 1, 2, or 3 pages side-by-side completely within the viewport
   const handleFitToPages = useCallback(
@@ -511,7 +524,7 @@ function App() {
       }
       try {
         const page = await pdfDocument.getPage(currentPage);
-        const viewport = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
         setZoomLevel(
           computeFitToPagesZoom(
             viewport.width,
@@ -526,7 +539,7 @@ function App() {
         // Ignore transient page lookup errors
       }
     },
-    [pdfDocument, currentPage, scrollMode, viewportDimensions.width, viewportDimensions.height, handleJumpToPage]
+    [pdfDocument, currentPage, rotation, scrollMode, viewportDimensions.width, viewportDimensions.height, handleJumpToPage]
   );
 
   const effectivePagesPerView =
@@ -611,6 +624,7 @@ function App() {
             pagesPerView={effectivePagesPerView}
             currentPage={currentPage}
             zoomLevel={zoomLevel}
+            rotation={rotation}
             scrollMode={scrollMode}
             lightingMode={lightingMode}
             coverOffset={coverOffset}
@@ -654,6 +668,7 @@ function App() {
             rollingTurn={rollingTurn}
             smartCrop={smartCrop}
             edgeTapZones={edgeTapZones}
+            rotation={rotation}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -672,6 +687,7 @@ function App() {
             onToggleRollingTurn={() => setRollingTurn((prev) => !prev)}
             onToggleSmartCrop={() => setSmartCrop((prev) => !prev)}
             onToggleEdgeTapZones={() => setEdgeTapZones((prev) => !prev)}
+            onRotate={handleRotate}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}

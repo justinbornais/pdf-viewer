@@ -21,6 +21,7 @@ interface PdfViewerProps {
   pagesPerView: number;
   currentPage: number;
   zoomLevel: number;
+  rotation?: number;
   scrollMode: 'horizontal' | 'vertical';
   lightingMode?: LightingMode;
   coverOffset?: boolean;
@@ -41,6 +42,7 @@ export function PdfViewer({
   pagesPerView,
   currentPage,
   zoomLevel,
+  rotation = 0,
   scrollMode,
   lightingMode = 'paper',
   coverOffset = false,
@@ -65,7 +67,7 @@ export function PdfViewer({
     ensurePageSize,
     getCropBox,
     registerCropBox,
-  } = usePageDimensions(pdfDocument);
+  } = usePageDimensions(pdfDocument, rotation);
 
   useEffect(() => {
     currentPageRef.current = currentPage;
@@ -424,6 +426,7 @@ export function PdfViewer({
                 pageNumber={pageNum}
                 zoomLevel={renderZoom}
                 displayScale={displayScale}
+                rotation={rotation}
                 lightingMode={lightingMode}
                 smartCrop={smartCrop}
                 cropBox={cropBox}

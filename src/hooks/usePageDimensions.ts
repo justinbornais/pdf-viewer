@@ -11,6 +11,7 @@ const DEFAULT_PAGE_SIZE: BasePageSize = { width: 612, height: 792 };
 
 interface DimensionStore {
   doc: PDFDocumentProxy;
+  rotation: number;
   defaultSize: BasePageSize;
   map: Map<number, BasePageSize>;
   cropMap: Map<number, CropBox>;
@@ -18,21 +19,24 @@ interface DimensionStore {
 
 /**
  * Tracks unscaled (scale=1) page dimensions and optional smart-crop margin insets
- * per page number so mixed-size and mixed-orientation PDFs render accurately.
+ * per page number and rotation so mixed-size, mixed-orientation, and rotated PDFs
+ * render accurately.
  */
-export function usePageDimensions(pdfDocument: PDFDocumentProxy) {
+export function usePageDimensions(pdfDocument: PDFDocumentProxy, rotation: number = 0) {
   const [store, setStore] = useState<DimensionStore>(() => ({
     doc: pdfDocument,
+    rotation,
     defaultSize: DEFAULT_PAGE_SIZE,
     map: new Map(),
     cropMap: new Map(),
   }));
 
-  const currentDefaultSize = store.doc === pdfDocument ? store.defaultSize : DEFAULT_PAGE_SIZE;
-  const currentMap = store.doc === pdfDocument ? store.map : null;
-  const currentCropMap = store.doc === pdfDocument ? store.cropMap : null;
+  const isCurrent = store.doc === pdfDocument && store.rotation === rotation;
+  const currentDefaultSize = isCurrent ? store.defaultSize : DEFAULT_PAGE_SIZE;
+  const currentMap = isCurrent ? store.map : null;
+  const currentCropMap = isCurrent ? store.cropMap : null;
 
-  // Seed default size from page 1 whenever the document changes
+  // Seed default size from page 1 whenever the document or rotation changes
   useEffect(() => {
     let cancelled = false;
 
@@ -40,13 +44,17 @@ export function usePageDimensions(pdfDocument: PDFDocumentProxy) {
       try {
         const page = await pdfDocument.getPage(1);
         if (cancelled) return;
-        const viewport = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({
+          scale: 1,
+          rotation: (page.rotate + rotation) % 360,
+        });
         const size = { width: viewport.width, height: viewport.height };
         setStore((prev) => {
-          const baseMap = prev.doc === pdfDocument ? new Map(prev.map) : new Map<number, BasePageSize>();
-          const baseCropMap = prev.doc === pdfDocument ? new Map(prev.cropMap) : new Map<number, CropBox>();
+          const matches = prev.doc === pdfDocument && prev.rotation === rotation;
+          const baseMap = matches ? new Map(prev.map) : new Map<number, BasePageSize>();
+          const baseCropMap = matches ? new Map(prev.cropMap) : new Map<number, CropBox>();
           baseMap.set(1, size);
-          return { doc: pdfDocument, defaultSize: size, map: baseMap, cropMap: baseCropMap };
+          return { doc: pdfDocument, rotation, defaultSize: size, map: baseMap, cropMap: baseCropMap };
         });
       } catch {
         // Keep default fallback size if page 1 fails to report dimensions
@@ -57,36 +65,38 @@ export function usePageDimensions(pdfDocument: PDFDocumentProxy) {
     return () => {
       cancelled = true;
     };
-  }, [pdfDocument]);
+  }, [pdfDocument, rotation]);
 
   const registerPageSize = useCallback(
     (pageNumber: number, width: number, height: number) => {
       setStore((prev) => {
-        const baseDefault = prev.doc === pdfDocument ? prev.defaultSize : DEFAULT_PAGE_SIZE;
-        const baseMap = prev.doc === pdfDocument ? prev.map : new Map<number, BasePageSize>();
-        const baseCropMap = prev.doc === pdfDocument ? prev.cropMap : new Map<number, CropBox>();
+        const matches = prev.doc === pdfDocument && prev.rotation === rotation;
+        const baseDefault = matches ? prev.defaultSize : DEFAULT_PAGE_SIZE;
+        const baseMap = matches ? prev.map : new Map<number, BasePageSize>();
+        const baseCropMap = matches ? prev.cropMap : new Map<number, CropBox>();
         const existing = baseMap.get(pageNumber);
-        if (existing && existing.width === width && existing.height === height && prev.doc === pdfDocument) {
+        if (existing && existing.width === width && existing.height === height && matches) {
           return prev;
         }
         const nextMap = new Map(baseMap);
         nextMap.set(pageNumber, { width, height });
-        return { doc: pdfDocument, defaultSize: baseDefault, map: nextMap, cropMap: baseCropMap };
+        return { doc: pdfDocument, rotation, defaultSize: baseDefault, map: nextMap, cropMap: baseCropMap };
       });
     },
-    [pdfDocument]
+    [pdfDocument, rotation]
   );
 
   const registerCropBox = useCallback(
     (pageNumber: number, crop: CropBox) => {
       setStore((prev) => {
-        const baseDefault = prev.doc === pdfDocument ? prev.defaultSize : DEFAULT_PAGE_SIZE;
-        const baseMap = prev.doc === pdfDocument ? prev.map : new Map<number, BasePageSize>();
-        const baseCropMap = prev.doc === pdfDocument ? prev.cropMap : new Map<number, CropBox>();
+        const matches = prev.doc === pdfDocument && prev.rotation === rotation;
+        const baseDefault = matches ? prev.defaultSize : DEFAULT_PAGE_SIZE;
+        const baseMap = matches ? prev.map : new Map<number, BasePageSize>();
+        const baseCropMap = matches ? prev.cropMap : new Map<number, CropBox>();
         const existing = baseCropMap.get(pageNumber);
         if (
           existing &&
-          prev.doc === pdfDocument &&
+          matches &&
           existing.left === crop.left &&
           existing.top === crop.top &&
           existing.right === crop.right &&
@@ -96,10 +106,10 @@ export function usePageDimensions(pdfDocument: PDFDocumentProxy) {
         }
         const nextCropMap = new Map(baseCropMap);
         nextCropMap.set(pageNumber, crop);
-        return { doc: pdfDocument, defaultSize: baseDefault, map: baseMap, cropMap: nextCropMap };
+        return { doc: pdfDocument, rotation, defaultSize: baseDefault, map: baseMap, cropMap: nextCropMap };
       });
     },
-    [pdfDocument]
+    [pdfDocument, rotation]
   );
 
   const ensurePageSize = useCallback(
@@ -107,13 +117,16 @@ export function usePageDimensions(pdfDocument: PDFDocumentProxy) {
       if (pageNumber < 1 || pageNumber > pdfDocument.numPages) return;
       try {
         const page = await pdfDocument.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({
+          scale: 1,
+          rotation: (page.rotate + rotation) % 360,
+        });
         registerPageSize(pageNumber, viewport.width, viewport.height);
       } catch {
         // Ignore transient lookup errors
       }
     },
-    [pdfDocument, registerPageSize]
+    [pdfDocument, rotation, registerPageSize]
   );
 
   const getPageSize = useCallback(
