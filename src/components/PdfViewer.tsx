@@ -26,6 +26,7 @@ interface PdfViewerProps {
   coverOffset?: boolean;
   rollingTurn?: boolean;
   smartCrop?: boolean;
+  edgeTapZones?: boolean;
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
   onToggleToolbar?: () => void;
@@ -45,6 +46,7 @@ export function PdfViewer({
   coverOffset = false,
   rollingTurn = false,
   smartCrop = false,
+  edgeTapZones = false,
   onPageChange,
   onZoomChange,
   onToggleToolbar,
@@ -324,9 +326,9 @@ export function PdfViewer({
         targetPage = Math.max(activePage - 1, 1);
       } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
         targetPage = Math.min(activePage + 1, pdfDocument.numPages);
-      } else if (event.key === 'PageUp') {
+      } else if (event.key === 'PageUp' || (event.key === ' ' && event.shiftKey)) {
         targetPage = Math.max(activePage - spreadStep, 1);
-      } else if (event.key === 'PageDown') {
+      } else if (event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)) {
         targetPage = Math.min(activePage + spreadStep, pdfDocument.numPages);
       } else if (event.key === 'Home') {
         targetPage = 1;
@@ -349,9 +351,24 @@ export function PdfViewer({
       const target = event.target as HTMLElement | null;
       if (target?.closest('a, button, input, textarea, select')) return;
       if (window.getSelection()?.toString()) return;
+
+      if (edgeTapZones && containerRef.current) {
+        const rect = containerRef.current.getBoundingClientRect();
+        const relativeX = (event.clientX - rect.left) / Math.max(1, rect.width);
+        const spreadStep = rollingTurn ? 1 : Math.max(1, pagesPerView);
+        if (relativeX <= 0.15) {
+          scrollToPage(Math.max(1, currentPageRef.current - spreadStep));
+          return;
+        }
+        if (relativeX >= 0.85) {
+          scrollToPage(Math.min(pdfDocument.numPages, currentPageRef.current + spreadStep));
+          return;
+        }
+      }
+
       onToggleToolbar?.();
     },
-    [onToggleToolbar]
+    [edgeTapZones, rollingTurn, pagesPerView, pdfDocument.numPages, scrollToPage, onToggleToolbar]
   );
 
   return (

@@ -84,6 +84,7 @@ function App() {
   const [coverOffset, setCoverOffset] = useState(initialPrefs.coverOffset);
   const [rollingTurn, setRollingTurn] = useState(initialPrefs.rollingTurn);
   const [smartCrop, setSmartCrop] = useState(initialPrefs.smartCrop);
+  const [edgeTapZones, setEdgeTapZones] = useState(initialPrefs.edgeTapZones);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
@@ -100,7 +101,7 @@ function App() {
       rollingTurn,
       smartCrop,
       wakeLockEnabled,
-      edgeTapZones: initialPrefs.edgeTapZones,
+      edgeTapZones,
     });
   }, [
     lightingMode,
@@ -110,8 +111,8 @@ function App() {
     rollingTurn,
     smartCrop,
     wakeLockEnabled,
+    edgeTapZones,
     initialPrefs.fitMode,
-    initialPrefs.edgeTapZones,
   ]);
 
   // Persist last-viewed page per document filename
@@ -615,6 +616,7 @@ function App() {
             coverOffset={coverOffset}
             rollingTurn={rollingTurn}
             smartCrop={smartCrop}
+            edgeTapZones={edgeTapZones}
             onPageChange={setCurrentPage}
             onZoomChange={handleZoomChange}
             onToggleToolbar={() => setIsToolbarVisible((prev) => !prev)}
@@ -651,6 +653,7 @@ function App() {
             coverOffset={coverOffset}
             rollingTurn={rollingTurn}
             smartCrop={smartCrop}
+            edgeTapZones={edgeTapZones}
             onInteractionChange={(active) => {
               setIsToolbarPinned(active);
               if (active) setIsToolbarVisible(true);
@@ -668,6 +671,7 @@ function App() {
             onToggleCoverOffset={() => setCoverOffset((prev) => !prev)}
             onToggleRollingTurn={() => setRollingTurn((prev) => !prev)}
             onToggleSmartCrop={() => setSmartCrop((prev) => !prev)}
+            onToggleEdgeTapZones={() => setEdgeTapZones((prev) => !prev)}
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
             onDownload={handleDownload}
             onClose={handleClosePdf}
