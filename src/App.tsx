@@ -9,6 +9,12 @@ import { calculatePagesPerView } from './utils/layout';
 import { loadPdfFromUrl, loadPdfFromFile } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
+import {
+  loadLastPage,
+  loadPreferences,
+  saveLastPage,
+  savePreferences,
+} from './utils/storage';
 import { useResizeObserver } from './hooks/useResizeObserver';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { FitMode, LightingMode } from './types';
@@ -49,12 +55,13 @@ function getTargetPageCount(fitMode: FitMode): number | null {
 }
 
 function App() {
+  const [initialPrefs] = useState(() => loadPreferences());
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [pdfFilename, setPdfFilename] = useState('document.pdf');
   const [currentPage, setCurrentPage] = useState(1);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [fitMode, setFitMode] = useState<FitMode>('page');
-  const [scrollMode, setScrollMode] = useState<'horizontal' | 'vertical'>('horizontal');
+  const [fitMode, setFitMode] = useState<FitMode>(initialPrefs.fitMode);
+  const [scrollMode, setScrollMode] = useState<'horizontal' | 'vertical'>(initialPrefs.scrollMode);
   const [viewportDimensions, setViewportDimensions] = useState({
     width: window.innerWidth,
     height: window.innerHeight,
@@ -72,16 +79,46 @@ function App() {
   const [isToolbarVisible, setIsToolbarVisible] = useState(true);
   const [isToolbarPinned, setIsToolbarPinned] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [wakeLockEnabled, setWakeLockEnabled] = useState(false);
-  const [lightingMode, setLightingMode] = useState<LightingMode>('paper');
-  const [coverOffset, setCoverOffset] = useState(false);
-  const [rollingTurn, setRollingTurn] = useState(false);
-  const [smartCrop, setSmartCrop] = useState(false);
+  const [wakeLockEnabled, setWakeLockEnabled] = useState(initialPrefs.wakeLockEnabled);
+  const [lightingMode, setLightingMode] = useState<LightingMode>(initialPrefs.lightingMode);
+  const [coverOffset, setCoverOffset] = useState(initialPrefs.coverOffset);
+  const [rollingTurn, setRollingTurn] = useState(initialPrefs.rollingTurn);
+  const [smartCrop, setSmartCrop] = useState(initialPrefs.smartCrop);
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
   const fitReferencePageRef = useRef(1);
   const jumpIdRef = useRef(0);
+
+  // Persist user preferences in localStorage
+  useEffect(() => {
+    savePreferences({
+      lightingMode,
+      scrollMode,
+      fitMode: fitMode === 'custom' ? initialPrefs.fitMode : fitMode,
+      coverOffset,
+      rollingTurn,
+      smartCrop,
+      wakeLockEnabled,
+      edgeTapZones: initialPrefs.edgeTapZones,
+    });
+  }, [
+    lightingMode,
+    scrollMode,
+    fitMode,
+    coverOffset,
+    rollingTurn,
+    smartCrop,
+    wakeLockEnabled,
+    initialPrefs.fitMode,
+    initialPrefs.edgeTapZones,
+  ]);
+
+  // Persist last-viewed page per document filename
+  useEffect(() => {
+    if (!pdfDocument) return;
+    saveLastPage(pdfFilename, currentPage);
+  }, [pdfDocument, pdfFilename, currentPage]);
 
   // Destroy any active PDFDocumentProxy on unmount
   useEffect(() => {
@@ -101,9 +138,10 @@ function App() {
       void previous.destroy();
     }
 
+    const savedPage = Math.max(1, Math.min(pdf.numPages, loadLastPage(filename)));
     setPdfDocument(pdf);
     setPdfFilename(filename);
-    setCurrentPage(1);
+    setCurrentPage(savedPage);
     fitReferencePageRef.current = 1;
     setError(null);
     textCacheRef.current.clear();
@@ -116,16 +154,21 @@ function App() {
     const aspectRatio = viewport.width / viewport.height;
     setPageAspectRatio(aspectRatio);
 
-    // Calculate initial zoom to fit 100% of the page within the viewport (portrait or landscape)
-    const initialZoom = computeFitToPagesZoom(
-      viewport.width,
-      viewport.height,
-      window.innerWidth,
-      window.innerHeight,
-      1
-    );
+    // Apply preferred fit mode (defaults to 100% Fit to Page)
+    const activeFit = fitMode === 'custom' ? 'page' : fitMode;
+    const pageCount = getTargetPageCount(activeFit);
+    const initialZoom =
+      activeFit === 'width'
+        ? computeFitToWidthZoom(viewport.width, window.innerWidth)
+        : computeFitToPagesZoom(
+            viewport.width,
+            viewport.height,
+            window.innerWidth,
+            window.innerHeight,
+            pageCount ?? 1
+          );
     setZoomLevel(initialZoom);
-    setFitMode('page');
+    setFitMode(activeFit);
 
     // Calculate initial pages per view
     const pages = calculatePagesPerView(
@@ -135,15 +178,20 @@ function App() {
     );
     setPagesPerView(pages);
 
-    // Reset scroll position to top-left
+    // Restore last-read page or reset scroll position to top-left
     setTimeout(() => {
-      const scrollContainer = document.querySelector('[data-pdf-viewer-container]');
-      if (scrollContainer) {
-        scrollContainer.scrollLeft = 0;
-        scrollContainer.scrollTop = 0;
+      if (savedPage > 1) {
+        jumpIdRef.current += 1;
+        setJumpRequest({ page: savedPage, id: jumpIdRef.current });
+      } else {
+        const scrollContainer = document.querySelector('[data-pdf-viewer-container]');
+        if (scrollContainer) {
+          scrollContainer.scrollLeft = 0;
+          scrollContainer.scrollTop = 0;
+        }
       }
     }, 0);
-  }, [viewportDimensions]);
+  }, [viewportDimensions, fitMode]);
 
   // Handle errors
   const handleError = useCallback((errorMessage: string) => {
