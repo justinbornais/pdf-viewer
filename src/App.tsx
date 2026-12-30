@@ -80,6 +80,7 @@ function App() {
   const textCacheRef = useRef<Map<number, string>>(new Map());
   useWakeLock(wakeLockEnabled && Boolean(pdfDocument));
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
+  const fitReferencePageRef = useRef(1);
   const jumpIdRef = useRef(0);
 
   // Destroy any active PDFDocumentProxy on unmount
@@ -103,6 +104,7 @@ function App() {
     setPdfDocument(pdf);
     setPdfFilename(filename);
     setCurrentPage(1);
+    fitReferencePageRef.current = 1;
     setError(null);
     textCacheRef.current.clear();
     setSearchMatches([]);
@@ -399,13 +401,15 @@ function App() {
   }, []);
 
   // Re-apply active fit mode when viewport dimensions or scroll mode change
+  // (using fitReferencePageRef so scrolling past a mixed-orientation page does not jump zoom)
   useEffect(() => {
     if (!pdfDocument || fitMode === 'custom') return;
     let cancelled = false;
 
     const applyFit = async () => {
       try {
-        const page = await pdfDocument.getPage(currentPage);
+        const refPage = Math.max(1, Math.min(pdfDocument.numPages, fitReferencePageRef.current));
+        const page = await pdfDocument.getPage(refPage);
         if (cancelled) return;
         const viewport = page.getViewport({ scale: 1 });
         const pageCount = getTargetPageCount(fitMode);
@@ -429,11 +433,12 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [pdfDocument, fitMode, currentPage, viewportDimensions.width, viewportDimensions.height, scrollMode]);
+  }, [pdfDocument, fitMode, viewportDimensions.width, viewportDimensions.height, scrollMode]);
 
   // Fit current page to viewport width
   const handleFitToWidth = useCallback(async () => {
     if (!pdfDocument) return;
+    fitReferencePageRef.current = currentPage;
     setFitMode('width');
     try {
       const page = await pdfDocument.getPage(currentPage);
@@ -450,6 +455,7 @@ function App() {
     async (count: 1 | 2 | 3) => {
       if (!pdfDocument) return;
       const mode: FitMode = count === 1 ? 'page' : count === 2 ? 'two-pages' : 'three-pages';
+      fitReferencePageRef.current = currentPage;
       setFitMode(mode);
       if (count > 1 && scrollMode !== 'horizontal') {
         setScrollMode('horizontal');
