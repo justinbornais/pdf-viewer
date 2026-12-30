@@ -439,10 +439,11 @@ function App() {
       const page = await pdfDocument.getPage(currentPage);
       const viewport = page.getViewport({ scale: 1 });
       setZoomLevel(computeFitToWidthZoom(viewport.width, viewportDimensions.width));
+      window.requestAnimationFrame(() => handleJumpToPage(currentPage));
     } catch {
       // Ignore transient page lookup errors
     }
-  }, [pdfDocument, currentPage, viewportDimensions.width]);
+  }, [pdfDocument, currentPage, viewportDimensions.width, handleJumpToPage]);
 
   // Fit 1, 2, or 3 pages side-by-side completely within the viewport
   const handleFitToPages = useCallback(
@@ -465,11 +466,12 @@ function App() {
             count
           )
         );
+        window.requestAnimationFrame(() => handleJumpToPage(currentPage));
       } catch {
         // Ignore transient page lookup errors
       }
     },
-    [pdfDocument, currentPage, scrollMode, viewportDimensions.width, viewportDimensions.height]
+    [pdfDocument, currentPage, scrollMode, viewportDimensions.width, viewportDimensions.height, handleJumpToPage]
   );
 
   const effectivePagesPerView =
