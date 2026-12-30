@@ -269,19 +269,19 @@ function App() {
       }, 2500);
     };
 
-    const reveal = () => {
+    const reveal = (event: PointerEvent) => {
+      // Only auto-reveal on mouse/pen hover movement so touch taps can cleanly toggle visibility
+      if (event.pointerType === 'touch') return;
       setIsToolbarVisible(true);
       scheduleHide();
     };
 
     scheduleHide();
     window.addEventListener('pointermove', reveal, { passive: true });
-    window.addEventListener('touchstart', reveal, { passive: true });
 
     return () => {
       if (timer) clearTimeout(timer);
       window.removeEventListener('pointermove', reveal);
-      window.removeEventListener('touchstart', reveal);
     };
   }, [pdfDocument, isSearchOpen, isToolbarPinned]);
 
@@ -569,6 +569,7 @@ function App() {
             smartCrop={smartCrop}
             onPageChange={setCurrentPage}
             onZoomChange={handleZoomChange}
+            onToggleToolbar={() => setIsToolbarVisible((prev) => !prev)}
             jumpRequest={jumpRequest}
             searchQuery={isSearchOpen ? searchQuery : ''}
             activeSearchPage={

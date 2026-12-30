@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { PageCanvas } from './PageCanvas';
 import { usePageDimensions } from '../hooks/usePageDimensions';
@@ -28,6 +28,7 @@ interface PdfViewerProps {
   smartCrop?: boolean;
   onPageChange: (page: number) => void;
   onZoomChange?: (zoom: number) => void;
+  onToggleToolbar?: () => void;
   jumpRequest?: JumpRequest | null;
   searchQuery?: string;
   activeSearchPage?: number | null;
@@ -46,6 +47,7 @@ export function PdfViewer({
   smartCrop = false,
   onPageChange,
   onZoomChange,
+  onToggleToolbar,
   jumpRequest,
   searchQuery = '',
   activeSearchPage = null,
@@ -342,10 +344,21 @@ export function PdfViewer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [pagesPerView, rollingTurn, pdfDocument.numPages, scrollToPage]);
 
+  const handleContainerClick = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('a, button, input, textarea, select')) return;
+      if (window.getSelection()?.toString()) return;
+      onToggleToolbar?.();
+    },
+    [onToggleToolbar]
+  );
+
   return (
     <div
       ref={containerRef}
       data-pdf-viewer-container
+      onClick={handleContainerClick}
       className={`
         flex gap-1 p-2.5 h-screen w-full bg-gray-900 scroll-smooth
         ${scrollMode === 'horizontal' ? 'flex-row overflow-x-auto overflow-y-hidden items-center' : 'flex-col overflow-y-auto overflow-x-auto'}
