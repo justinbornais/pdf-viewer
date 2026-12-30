@@ -1,59 +1,48 @@
 # PDF Viewer
 
-A responsive, frontend-only PDF viewer that automatically adapts to display as many pages as possible based on your screen size. Built with React, TypeScript, and PDF.js.
+A fast, minimal, low-resource frontend-only PDF and sheet music viewer built with React 19, TypeScript, Vite, Tailwind CSS v4, and PDF.js v5.
 
-## 🚀 Features
+## Features
 
-- **📱 Fully Responsive**: Automatically displays 1-5 pages based on viewport size
-- **🔗 Multiple Loading Methods**:
-  - Load from URL
-  - Upload local files
-  - Auto-load via URL parameter
-- **🎨 Interactive Controls**:
-  - Zoom in/out
-  - Toggle horizontal/vertical scrolling
-  - Download PDF
-- **⚡ Performance Optimized**:
-  - Lazy loading for large PDFs
-  - Virtual scrolling
-  - Efficient canvas rendering
-- **♿ Accessible**: ARIA labels and keyboard navigation
+- **Multiple Loading Methods**:
+  - Load from URL (`?pdf=https://example.com/score.pdf` or URL input)
+  - Upload local files or drag-and-drop anywhere on the page
+  - Works 100% offline with a bundled local PDF.js worker and installable PWA support
+- **Sleek, Minimal Reading Controls**:
+  - Auto-hiding floating toolbar (fades after 2.5s of inactivity; center tap toggles on touchscreens)
+  - Fit presets: **Width**, **1P** (100% single page), **2P** (2 pages side-by-side), and **3P** (3 pages side-by-side)
+  - Horizontal and centered vertical scroll modes (vertical mouse wheel scrolls horizontally in horizontal mode)
+  - Two-stage smooth CSS zoom + cursor-anchored `Ctrl+Wheel` / pinch zoom
+  - Editable jump-to-page input, `Ctrl+F` in-document search, fullscreen (`F`), and 90° page rotation (`R`)
+- **Musician & Sheet Music Features**:
+  - **Lighting Modes** (zero-cost GPU filters): Paper, Off-White, Warm, and Dark (pit mode)
+  - **Optional Screen Wake Lock** (eye icon toggle) to keep the display awake while playing
+  - **Cover Page Offset** (`[1]`, `[2 | 3]`, `[4 | 5]`) and **Rolling Page Turns** (`[2 | 3] → [3 | 4]`)
+  - **Auto-Trim Margins** that enlarges notation edge-to-edge inside the standard page frame
+  - **Foot-pedal support** (`Space` / `Shift+Space`, `PageUp` / `PageDown`, `Arrow` keys) and optional **Edge Tap Page Turns**
+  - Persists preferences and last-opened page per document in `localStorage`
+- **Low-Resource Performance**:
+  - Virtualized page rendering with canvas memory release for far-offscreen pages
+  - Zero-flash double-buffered canvas painting and capped HiDPI scaling (max 2× DPR / 16 MP budget)
+  - Idle-aware page prefetching that pauses automatically in background tabs
+  - Lazy text selection and clickable annotation layers (skipped on textless scanned pages)
 
-## 🎯 Live Demo
+## Keyboard Shortcuts
 
-Visit: `https://justinbornais.github.io/pdf-viewer/`
+| Key | Action |
+|-----|--------|
+| `ArrowLeft` / `ArrowUp` | Previous page |
+| `ArrowRight` / `ArrowDown` | Next page |
+| `PageUp` / `Shift+Space` | Previous spread (or 1 page in Rolling Turn mode) |
+| `PageDown` / `Space` | Next spread (or 1 page in Rolling Turn mode) |
+| `Home` / `End` | First / last page |
+| `Ctrl+F` / `Cmd+F` | Search in document |
+| `F` | Toggle fullscreen |
+| `R` | Rotate pages 90° |
+| `Ctrl+Wheel` | Cursor-anchored zoom |
+| `Escape` | Close search bar or View Options menu |
 
-## 📖 Usage
-
-### Method 1: Load from URL
-1. Visit the app
-2. Paste a PDF URL into the input field
-3. Click "Load"
-
-### Method 2: Upload File
-1. Visit the app
-2. Click "Choose File"
-3. Select a PDF from your computer
-
-### Method 3: URL Parameter
-Load a PDF automatically by appending it to the URL:
-
-```
-https://justinbornais.github.io/pdf-viewer/?pdf=https://example.com/document.pdf
-```
-
-## 🖥️ Responsive Behavior
-
-| Viewport | Pages Displayed |
-|----------|----------------|
-| Mobile Portrait (< 640px) | 1 page |
-| Mobile Landscape (640-1024px) | 2 pages |
-| Desktop 1080p (1920x1080) | 2 pages |
-| Ultrawide (> 2560px) | 3-4 pages |
-
-The app automatically recalculates and updates the layout when you resize your browser or rotate your device.
-
-## 🛠️ Local Development
+## Local Development
 
 ```bash
 # Install dependencies
@@ -65,36 +54,24 @@ npm run dev
 # Build for production
 npm run build
 
+# Lint
+npm run lint
+
 # Preview production build
 npm run preview
 ```
 
-## 🏗️ Tech Stack
+## Tech Stack
 
-- **React 18** - UI framework
-- **TypeScript** - Type safety
-- **Vite** - Build tool
-- **PDF.js** - PDF rendering
-- **Tailwind CSS** - Styling
-- **GitHub Pages** - Hosting
+- **React 19** & **TypeScript**
+- **Vite 7** & **Tailwind CSS v4**
+- **PDF.js v5** (legacy build with bundled local worker for broad browser compatibility)
+- **PWA** (`manifest.json` + lightweight offline Service Worker)
 
-## 📝 Browser Support
+## CORS Limitations
 
-Modern browsers (last 2 versions):
-- Chrome
-- Firefox
-- Safari
-- Edge
+Some remote PDF URLs may be blocked by CORS headers on the remote server. If a URL cannot be loaded directly, download the PDF and open it via file upload or drag-and-drop.
 
-## ⚠️ CORS Limitations
-
-Some PDF URLs may be blocked due to CORS restrictions. If you encounter an error, download the PDF and upload it manually using Method 2.
-
-## 📄 License
+## License
 
 MIT
-
-## 🤝 Contributing
-
-Contributions welcome! Please open an issue or PR.
-
