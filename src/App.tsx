@@ -10,9 +10,7 @@ import { loadPdfFromUrl, loadPdfFromFile } from './utils/pdfLoader';
 import { downloadPdf, getFilenameFromUrl } from './utils/download';
 import { getErrorMessage, getErrorName } from './utils/errors';
 import {
-  loadLastPage,
   loadPreferences,
-  saveLastPage,
   savePreferences,
 } from './utils/storage';
 import { useResizeObserver } from './hooks/useResizeObserver';
@@ -116,12 +114,6 @@ function App() {
     initialPrefs.fitMode,
   ]);
 
-  // Persist last-viewed page per document filename
-  useEffect(() => {
-    if (!pdfDocument) return;
-    saveLastPage(pdfFilename, currentPage);
-  }, [pdfDocument, pdfFilename, currentPage]);
-
   // Destroy any active PDFDocumentProxy on unmount
   useEffect(() => {
     return () => {
@@ -140,10 +132,9 @@ function App() {
       void previous.destroy();
     }
 
-    const savedPage = Math.max(1, Math.min(pdf.numPages, loadLastPage(filename)));
     setPdfDocument(pdf);
     setPdfFilename(filename);
-    setCurrentPage(savedPage);
+    setCurrentPage(1);
     setRotation(0);
     fitReferencePageRef.current = 1;
     setError(null);
@@ -181,17 +172,12 @@ function App() {
     );
     setPagesPerView(pages);
 
-    // Restore last-read page or reset scroll position to top-left
+    // Always reset scroll position to the beginning (page 1) on PDF load
     setTimeout(() => {
-      if (savedPage > 1) {
-        jumpIdRef.current += 1;
-        setJumpRequest({ page: savedPage, id: jumpIdRef.current });
-      } else {
-        const scrollContainer = document.querySelector('[data-pdf-viewer-container]');
-        if (scrollContainer) {
-          scrollContainer.scrollLeft = 0;
-          scrollContainer.scrollTop = 0;
-        }
+      const scrollContainer = document.querySelector('[data-pdf-viewer-container]');
+      if (scrollContainer) {
+        scrollContainer.scrollLeft = 0;
+        scrollContainer.scrollTop = 0;
       }
     }, 0);
   }, [viewportDimensions, fitMode]);
