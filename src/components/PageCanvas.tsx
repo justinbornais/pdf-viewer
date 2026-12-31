@@ -14,6 +14,8 @@ const LIGHTING_FILTERS: Record<LightingMode, string | undefined> = {
 
 const MAX_DPR = 2;
 const MAX_CANVAS_PIXELS = 16_000_000;
+const MAX_CANVAS_DIMENSION = 4096;
+const MAX_RENDER_RETRIES = 3;
 
 interface LinkAnnotationRect {
   id: string;
@@ -147,14 +149,20 @@ export function PageCanvas({
     const renderPage = async () => {
       if (!canvas) return;
 
-      // Wait for any previous cancelled render task on this canvas to finish winding down
+      // Wait for any previous cancelled render task on this page to finish winding down
       if (activeTaskRef.current) {
         const prev = activeTaskRef.current;
         prev.cancel();
         try {
-          await prev.promise;
+          await Promise.race([
+            prev.promise,
+            new Promise((resolve) => setTimeout(resolve, 150)),
+          ]);
         } catch {
           // Ignore cancellation rejection from previous task
+        }
+        if (activeTaskRef.current === prev) {
+          activeTaskRef.current = null;
         }
         if (cancelled) return;
       }
@@ -169,7 +177,14 @@ export function PageCanvas({
 
         let activeCrop = cropBoxRef.current;
         if (smartCrop && onCropDetected && !activeCrop) {
-          const detected = await detectPageCropBox(page, abortController.signal, rotation);
+          const detected = await detectPageCropBox(
+            page,
+            abortController.signal,
+            rotation,
+            (task) => {
+              activeTaskRef.current = task;
+            }
+          );
           if (cancelled) return;
           cropBoxRef.current = detected;
           onCropDetected(pageNumber, detected);
@@ -184,13 +199,16 @@ export function PageCanvas({
           scale: zoomLevel * fitTransform.contentScale,
           rotation: effectiveRotation,
         });
-        const visibleCtx = canvas.getContext('2d');
-        if (!visibleCtx || cancelled) return;
+        if (cancelled) return;
 
         const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
         const pixelArea = Math.max(1, viewport.width * viewport.height);
         const maxScaleForBudget = Math.sqrt(MAX_CANVAS_PIXELS / pixelArea);
-        const outputScale = Math.max(0.5, Math.min(dpr, maxScaleForBudget));
+        const maxScaleForDim = Math.min(
+          MAX_CANVAS_DIMENSION / Math.max(1, viewport.width),
+          MAX_CANVAS_DIMENSION / Math.max(1, viewport.height)
+        );
+        const outputScale = Math.max(0.5, Math.min(dpr, maxScaleForBudget, maxScaleForDim));
 
         const displayWidth = Math.max(1, Math.floor(viewport.width));
         const displayHeight = Math.max(1, Math.floor(viewport.height));
@@ -200,39 +218,61 @@ export function PageCanvas({
         const transform =
           outputScale !== 1 ? [outputScale, 0, 0, outputScale, 0, 0] : undefined;
 
-        // Render to an offscreen buffer first and blit atomically so zooming/page turns never flash white
-        const offscreen = document.createElement('canvas');
-        offscreen.width = backingWidth;
-        offscreen.height = backingHeight;
-        try {
-          const offscreenCtx = offscreen.getContext('2d');
-          if (!offscreenCtx || cancelled) return;
-
-          renderTask = page.render({
-            canvas: offscreen,
-            canvasContext: offscreenCtx,
-            viewport,
-            transform,
-          });
-          activeTaskRef.current = renderTask;
-
-          await renderTask.promise;
-          if (activeTaskRef.current === renderTask) {
-            activeTaskRef.current = null;
-          }
+        // Render to an offscreen buffer first and blit atomically so zooming/page turns never flash white.
+        // Retry if PDF.js collateral-cancels our task while an older task's operator list is aborting.
+        for (let attempt = 0; attempt < MAX_RENDER_RETRIES; attempt++) {
           if (cancelled) return;
 
-          canvas.width = backingWidth;
-          canvas.height = backingHeight;
-          canvas.style.width = `${displayWidth}px`;
-          canvas.style.height = `${displayHeight}px`;
-          visibleCtx.drawImage(offscreen, 0, 0);
-        } finally {
-          if (activeTaskRef.current === renderTask) {
-            activeTaskRef.current = null;
+          const offscreen = document.createElement('canvas');
+          offscreen.width = backingWidth;
+          offscreen.height = backingHeight;
+          let succeeded = false;
+          try {
+            const offscreenCtx = offscreen.getContext('2d');
+            if (!offscreenCtx || cancelled) return;
+
+            renderTask = page.render({
+              canvas: offscreen,
+              canvasContext: offscreenCtx,
+              viewport,
+              transform,
+            });
+            activeTaskRef.current = renderTask;
+
+            await renderTask.promise;
+            if (activeTaskRef.current === renderTask) {
+              activeTaskRef.current = null;
+            }
+            if (cancelled) return;
+
+            canvas.width = backingWidth;
+            canvas.height = backingHeight;
+            canvas.style.width = `${displayWidth}px`;
+            canvas.style.height = `${displayHeight}px`;
+            const visibleCtx = canvas.getContext('2d');
+            if (!visibleCtx || cancelled) return;
+            visibleCtx.fillStyle = '#ffffff';
+            visibleCtx.fillRect(0, 0, backingWidth, backingHeight);
+            visibleCtx.drawImage(offscreen, 0, 0);
+            succeeded = true;
+          } catch (renderError: unknown) {
+            if (cancelled) return;
+            if (
+              getErrorName(renderError) === 'RenderingCancelledException' &&
+              attempt + 1 < MAX_RENDER_RETRIES
+            ) {
+              await new Promise((resolve) => setTimeout(resolve, 60));
+              continue;
+            }
+            throw renderError;
+          } finally {
+            if (activeTaskRef.current === renderTask) {
+              activeTaskRef.current = null;
+            }
+            offscreen.width = 0;
+            offscreen.height = 0;
           }
-          offscreen.width = 0;
-          offscreen.height = 0;
+          if (succeeded) break;
         }
 
         // Lazily render selectable text layer after the canvas paints (skip empty scanned pages)

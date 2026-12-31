@@ -75,7 +75,8 @@ export function clampCropBox(box: CropBox): CropBox {
 export async function detectPageCropBox(
   page: PDFPageProxy,
   signal?: AbortSignal,
-  rotation: number = 0
+  rotation: number = 0,
+  onRenderTask?: (task: ReturnType<PDFPageProxy['render']> | null) => void
 ): Promise<CropBox> {
   if (signal?.aborted) return EMPTY_CROP_BOX;
   const effectiveRotation = (page.rotate + rotation) % 360;
@@ -105,6 +106,7 @@ export async function detectPageCropBox(
       canvasContext: ctx,
       viewport,
     });
+    onRenderTask?.(renderTask);
     await renderTask.promise;
     if (signal?.aborted) return EMPTY_CROP_BOX;
 
@@ -141,6 +143,7 @@ export async function detectPageCropBox(
   } catch {
     return EMPTY_CROP_BOX;
   } finally {
+    onRenderTask?.(null);
     signal?.removeEventListener('abort', onAbort);
     offscreen.width = 0;
     offscreen.height = 0;
