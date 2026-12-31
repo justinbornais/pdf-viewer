@@ -26,8 +26,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Hashed Vite assets (JS, CSS, bundled PDF.js worker): cache-first
-  if (url.pathname.startsWith('/assets/')) {
+  // Hashed Vite assets & bundled PDF.js decoders/fonts: cache-first
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/pdfjs/')) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>
