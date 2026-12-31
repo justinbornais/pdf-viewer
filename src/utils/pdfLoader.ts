@@ -2,6 +2,18 @@ import { pdfjsLib } from '../config/pdfjs';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
 import { getErrorMessage, getErrorName } from './errors';
 
+function getPdfJsResourceOptions() {
+  const base = import.meta.env.BASE_URL || '/';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return {
+    wasmUrl: `${normalizedBase}pdfjs/wasm/`,
+    cMapUrl: `${normalizedBase}pdfjs/cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${normalizedBase}pdfjs/standard_fonts/`,
+    iccUrl: `${normalizedBase}pdfjs/iccs/`,
+  };
+}
+
 function attachAbortSignal(
   loadingTask: PDFDocumentLoadingTask,
   signal?: AbortSignal
@@ -33,6 +45,7 @@ export async function loadPdfFromUrl(
   signal?: AbortSignal
 ): Promise<PDFDocumentProxy> {
   const loadingTask = pdfjsLib.getDocument({
+    ...getPdfJsResourceOptions(),
     url,
     withCredentials: false,
   });
@@ -80,6 +93,7 @@ export async function loadPdfFromFile(
   }
 
   const loadingTask = pdfjsLib.getDocument({
+    ...getPdfJsResourceOptions(),
     data: new Uint8Array(arrayBuffer),
   });
   const detach = attachAbortSignal(loadingTask, signal);
